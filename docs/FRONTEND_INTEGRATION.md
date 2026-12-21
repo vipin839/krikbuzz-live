@@ -78,7 +78,7 @@ so a contract change breaks the build instead of silently breaking the UI.
 | `innings_summary` | summary stored | `{ summary: InningsSummary }` |
 | `pong` | reply to `{"type":"ping"}` | `{ t }` |
 
-### Client procedure (implemented in `apps/web/src/hooks/useMatchSocket.ts`)
+### Client procedure (implemented in `apps/web/src/stores/live-match.ts` + `apps/web/src/hooks/useLiveMatch.ts`)
 1. Keep `lastSeq` = highest ball seq applied.
 2. Connect with `since=lastSeq` (first load: `since` = seq of the newest ball fetched over REST).
 3. On `ball`: ignore if `seq <= lastSeq` (duplicate); apply if `seq === lastSeq + 1`;

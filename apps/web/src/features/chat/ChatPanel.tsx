@@ -150,17 +150,18 @@ function Composer({ matchId }: { matchId: string }) {
     },
   });
 
+  const reset = send.reset;
   useEffect(() => {
     if (!waitUntil) return;
     const t = setInterval(() => {
       setNow(Date.now());
       if (Date.now() >= waitUntil) {
         setWaitUntil(null);
-        send.reset();
+        reset();
       }
     }, 250);
     return () => clearInterval(t);
-  }, [waitUntil, send]);
+  }, [waitUntil, reset]); // depend on the stable reset fn, not the per-render mutation object
 
   const wait = waitUntil ? Math.max(0, Math.ceil((waitUntil - now) / 1000)) : 0;
   const err = send.error instanceof ApiError ? send.error : null;

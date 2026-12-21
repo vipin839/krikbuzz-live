@@ -56,7 +56,7 @@ end-to-end tests → visual refinement → deploy → docs and walkthrough prep.
 - [x] WebSocket store with seq dedupe and gap recovery (+ unit tests)
 - [x] Browser journey (signup → predict → chat → 422 → ask → offline/reconnect → sign out) in Chromium
 - [x] No page-level horizontal overflow: 6 routes × 11 widths (320–1920)
-- [ ] Full responsive matrix incl. landscape/zoom 200%, reduced-motion review, formal a11y audit (QA loop)
+- [x] QA loop: 4 independent audits, all P0/P1 fixed, responsive 400/400, axe 0, Lighthouse 95/100 (docs/QA_REPORT.md)
 
 ### Phase 9 — Verification
 - [ ] Full test suite green in CI

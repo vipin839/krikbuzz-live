@@ -131,3 +131,15 @@ appear, error alert with a Retry button, and for live data a reconnecting notice
 Button (primary / secondary / ghost), Card + CardHeader (two-tone title), Chip (neutral / accent / info /
 warning / danger), SegmentedControl (radio group), TextField (label, hint, error), Alert (info / warning /
 danger), Skeleton, EmptyState, Spinner, LiveDot, VisuallyHidden. Everything else is built from these.
+
+## 9. Decisions recorded after the QA loop (21 Dec)
+Findings from `ui-consistency:verifying` where code and this document disagreed, settled as follows:
+- **Body text is 15 px** (`text-[0.9375rem]` for body, buttons and inputs); the type scale is
+  12 / 13 / 14 / **15** / 16 / 20 / 28 / 44.
+- **Primary action = the dark ink pill** (R4's dark CTA). The emerald accent is reserved for live state, selection,
+  focus and links, so it keeps meaning. `buttonClass()` gives router links the same look.
+- **Form-control borders use `--color-line-input` #858A86** (3.5:1, WCAG 1.4.11); `line-strong` stays for decoration.
+- **Ball chips use soft tints** for six (accent-soft) and wicket (danger-soft), as specified in §5.
+- **No translucency**: header and tab bar are solid surfaces.
+- **Muted text is not used on `subtle` backgrounds** (4.35:1); use `ink-2` there.
+- **Section names are the same at every width**: Live · Predict · Ask · Leaders (+ Chat as its own tab below `lg`).

@@ -27,16 +27,16 @@ export function PredictionCard({ matchId }: { matchId: string }) {
   const live = useLiveMatch(matchId);
   const { latest } = useCurrentOver(live.balls);
   const mine = useMyPredictions(matchId);
-  const window = predictionWindowFor(latest, match.data);
+  const openOver = predictionWindowFor(latest, match.data);
   const [choice, setChoice] = useState<Bucket | null>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
 
-  const forWindow = window ? mine.data?.predictions.find((p) => p.cycle === window.cycle && p.innings === window.innings && p.over === window.over) : undefined;
+  const forWindow = openOver ? mine.data?.predictions.find((p) => p.cycle === openOver.cycle && p.innings === openOver.innings && p.over === openOver.over) : undefined;
   const inPlay = latest ? mine.data?.predictions.find((p) => p.cycle === latest.cycle && p.innings === latest.innings && p.over === latest.over && p.status === 'pending') : undefined;
   const lastScored = mine.data?.predictions.find((p) => p.status === 'scored');
 
   // A new over opens: clear the previous selection.
-  const windowKey = window ? `${window.cycle}-${window.innings}-${window.over}` : 'none';
+  const windowKey = openOver ? `${openOver.cycle}-${openOver.innings}-${openOver.over}` : 'none';
   useEffect(() => {
     setChoice(null);
   }, [windowKey]);
@@ -45,7 +45,7 @@ export function PredictionCard({ matchId }: { matchId: string }) {
     mutationFn: (bucket: Bucket) =>
       api<{ prediction: Prediction }>(`/matches/${encodeURIComponent(matchId)}/predictions`, {
         method: 'POST',
-        body: { innings: window!.innings, over: window!.over, bucket },
+        body: { innings: openOver!.innings, over: openOver!.over, bucket },
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: keys.myPredictions(matchId) });
@@ -59,7 +59,7 @@ export function PredictionCard({ matchId }: { matchId: string }) {
     submit.reset();
   }, [windowKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ballsLeft = latest && window && window.innings === latest.innings && window.over === latest.over + 1 ? 6 - latest.ballInOver : null;
+  const ballsLeft = latest && openOver && openOver.innings === latest.innings && openOver.over === latest.over + 1 ? 6 - latest.ballInOver : null;
   const secondsLeft = ballsLeft !== null && match.data ? Math.round((ballsLeft * match.data.ballIntervalMs) / 1000) : null;
 
   return (
@@ -68,7 +68,7 @@ export function PredictionCard({ matchId }: { matchId: string }) {
         id="predict-title"
         title="Predict"
         muted="the next over"
-        action={window && <Chip tone="neutral" className="tnum">Inn {window.innings} · Over {window.over}</Chip>}
+        action={openOver && <Chip tone="neutral" className="tnum">Inn {openOver.innings} · Over {openOver.over}</Chip>}
       />
       {/* Reserved height: loading → loaded → submitted must not push the page around (layout shift). */}
       <CardBody className="min-h-[11.5rem] space-y-4">
@@ -76,13 +76,13 @@ export function PredictionCard({ matchId }: { matchId: string }) {
           <Skeleton className="h-11 w-full rounded-full" />
         ) : match.isError && !match.data ? (
           <Alert tone="danger" action={<Button size="sm" variant="secondary" onClick={() => void match.refetch()}><RefreshCw aria-hidden className="size-4" />Retry</Button>}>
-            Couldn't load the prediction window. {errorMessage(match.error)}
+            Couldn't load the prediction openOver. {errorMessage(match.error)}
           </Alert>
-        ) : !window ? (
+        ) : !openOver ? (
           <p className="text-sm text-muted">Between games — predictions open again with the next game's first over.</p>
         ) : !user ? (
           <div className="space-y-3">
-            <p className="text-sm text-ink-2">How many runs in over {window.over}? The right range scores 10 points, the next one 3.</p>
+            <p className="text-sm text-ink-2">How many runs in over {openOver.over}? The right range scores 10 points, the next one 3.</p>
             <Link to="/login" state={{ from: `/match/${matchId}/predict` }} className={buttonClass('primary', 'md')}>
               Sign in to predict
             </Link>
@@ -91,7 +91,7 @@ export function PredictionCard({ matchId }: { matchId: string }) {
           <div ref={confirmRef} tabIndex={-1} className="flex items-start gap-3 rounded-sm bg-accent-soft/60 p-3 focus-visible:outline-accent">
             <CheckCircle2 aria-hidden className="mt-0.5 size-5 shrink-0 text-accent" />
             <p className="text-sm text-ink">
-              Locked in for over {window.over}: <strong className="tnum">{forWindow.bucket} runs</strong>.
+              Locked in for over {openOver.over}: <strong className="tnum">{forWindow.bucket} runs</strong>.
               <span className="block text-ink-2">Scored as soon as that over ends.</span>
             </p>
           </div>
@@ -107,7 +107,7 @@ export function PredictionCard({ matchId }: { matchId: string }) {
               Right range <strong className="text-ink">10 pts</strong>, the next one <strong className="text-ink">3 pts</strong>.
             </p>
             <SegmentedControl
-              label={`Runs in over ${window.over}`}
+              label={`Runs in over ${openOver.over}`}
               describedBy="predict-help"
               options={BUCKETS.map((b) => ({ value: b, label: b, hint: HINTS[b] }))}
               value={choice}
@@ -125,7 +125,7 @@ export function PredictionCard({ matchId }: { matchId: string }) {
             {submit.isError && (
               <Alert tone={submit.error instanceof ApiError && submit.error.status === 409 ? 'warning' : 'danger'}>
                 {submit.error instanceof ApiError && submit.error.code === 'PREDICTION_LOCKED'
-                  ? `Too late — over ${window.over} has already started. Try the next one.`
+                  ? `Too late — over ${openOver.over} has already started. Try the next one.`
                   : errorMessage(submit.error)}
               </Alert>
             )}

@@ -39,3 +39,21 @@ by hand, and what was changed or rejected. Entries are added as work happens.
   - Score meta line wrapped with a leading "·" on phones; Predict screen pushed below the fold by the full
     scoreboard → compact scoreboard on non-live sections below `lg`.
 - **Contrast ratios** in the design doc were computed, not estimated (first estimates were slightly off and corrected).
+
+### 21 Dec 2026 — QA loop (owner-approved)
+- **Delegated:** four independent read-only audits run by AI review agents (backend+security, frontend code+performance,
+  UI/UX, accessibility+responsive), each loading the listed skills (see `docs/QA_SKILL_USAGE.md`).
+- **Checked by running, not by reading:** every reviewer finding marked "reproduced" was re-checked; fixes were verified
+  with new regression tests (backend 9, web 5), the reviewers' own axe and responsive scripts, Lighthouse before/after
+  and the browser journey.
+- **AI got things wrong and was caught:**
+  - my first fix for the scoreboard's connection state flashed a "connection lost" banner on every load (Lighthouse
+    showed CLS 0.55); corrected;
+  - adding `role="log"` to the chat list broke its list semantics (axe: 23 violations); moved to a wrapper;
+  - a rename of a variable called `window` missed half the uses; caught by `tsc`;
+  - some of my own test expectations and test setups were wrong (flagged where the code was right).
+- **Real model (Gemini) evaluated, not assumed:** commentary invented shot details → stricter prompt and validator;
+  the free-tier quota could not sustain one call per ball → micro-batching, circuit breaker, request budget.
+- **Rejected AI suggestions:** "allow changing a prediction" (the API contract has no update route); "remove the AI/Auto
+  label on each commentary line" (kept: honest source labelling matters more than less noise); "dark theme" (out of
+  scope for the agreed light design).
