@@ -28,6 +28,9 @@ describe('moderation rules', () => {
     'teri maa ki',
     'you are so stupid you should not be allowed to talk',
     'u r a total loser',
+    'go back to your country, you people ruin everything',
+    'all women fans should shut up and leave',
+    'send nudes',
   ])('blocks %s', (t) => {
     expect(moderateByRules(t)?.allowed).toBe(false);
   });
@@ -46,6 +49,8 @@ describe('moderation rules', () => {
     'are you watching this? stupid fielding lol',
     'bc I was busy, what did I miss',
     'Randiv to bowl the next over?',
+    'women cricket is growing so fast, love it',
+    'is he going back to his home ground next week?',
   ])('allows %s', (t) => {
     expect(moderateByRules(t)).toBeNull();
   });

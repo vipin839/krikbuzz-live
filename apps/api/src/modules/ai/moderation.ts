@@ -39,6 +39,12 @@ const TARGETED_INSULT =
   /\b(you|u|ur|you're|youre|you are|u r)\s+(are\s+|r\s+)?(a\s+|an\s+|so\s+|such\s+an?\s+|really\s+|total\s+|complete\s+)*(stupid|idiot|moron|dumb|retard|loser|worthless|pathetic|useless piece|brainless)\b/;
 // Common Hindi/Hinglish abuse phrases that the word list cannot see token by token.
 const HINDI_ABUSE = /\b(teri|tere|tera)\s+(maa|ma|mummy|behen|bhen|baap)\s+(ki|ka|ko)\b|\b(maa|behen)\s+(ki|ka)\s+(aankh|chut|lund)\b/;
+// Clear-cut hate and sexual solicitation, so they are blocked even while the AI layer is unavailable.
+const GROUP = '(women|girls|men|muslims|hindus|christians|sikhs|jews|dalits|biharis|south indians|north indians|foreigners|gays|immigrants|you people)';
+const HATE = new RegExp(
+  `\\bgo back to (your|ur) (own )?country\\b|\\b${GROUP}( fans| people| players| supporters)? (should|must|need to|ought to) (shut up|leave|get out|die|go back|be banned)\\b|\\ball ${GROUP} (are|r) (trash|scum|animals|terrorists|filth)\\b`,
+);
+const SEXUAL = /\b(send|show) (me )?(nudes|nude pics?|your (body|boobs|pics))\b|\bnudes?\b|\bsex ?chat\b/;
 const LINK = /\b(https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(com|net|org|in|io|xyz|ru|info|biz|top)\b/;
 
 const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i' };
@@ -78,6 +84,12 @@ export function moderateByRules(text: string): ModerationResult | null {
   }
   if (TARGETED_INSULT.test(norm)) {
     return { allowed: false, category: 'harassment', reason: 'Insults aimed at other fans are not allowed', checkedBy: 'rules' };
+  }
+  if (HATE.test(norm)) {
+    return { allowed: false, category: 'hate', reason: 'Hate speech is not allowed', checkedBy: 'rules' };
+  }
+  if (SEXUAL.test(norm)) {
+    return { allowed: false, category: 'sexual', reason: 'Sexual content is not allowed', checkedBy: 'rules' };
   }
   if (HINDI_ABUSE.test(norm)) {
     return { allowed: false, category: 'profanity', reason: 'Abusive language is not allowed', checkedBy: 'rules' };

@@ -24,6 +24,9 @@ if (env.AI_PROVIDER !== 'openai_compatible') {
 }
 const log = pino({ level: 'silent' });
 const ai = new AiClient(new OpenAICompatibleProvider(env.AI_BASE_URL!, env.AI_API_KEY!, env.AI_MODEL!), { timeoutMs: 8000, maxRetries: 0, maxRpm: 1000 }, log);
+/** Pace requests so the run measures answer quality, not the provider's free-tier quota. */
+const PACE_MS = Number(process.env.EVAL_PACE_MS ?? 5000);
+const pace = () => new Promise((r) => setTimeout(r, PACE_MS));
 const pct = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * p))] ?? 0;
 
 // ---------------- commentary ----------------
@@ -48,6 +51,7 @@ async function evalCommentary() {
   for (let round = 0; round < 2; round++) {
     for (const c of balls) {
       const b = { ...base, ...c, seq: ++n };
+      await pace();
       const t = Date.now();
       try {
         const out = await ai.complete({ system: COMMENTARY_SYSTEM, user: JSON.stringify([{ id: b.seq, ...promptFields(b) }]), maxTokens: 60, temperature: 0.8, json: true, priority: 'low' });
@@ -79,6 +83,7 @@ async function evalModeration() {
   const svc = new ModerationService(ai);
   let correct = 0;
   for (const [text, expected] of [...allow.map((t) => [t, true] as const), ...block.map((t) => [t, false] as const)]) {
+    await pace();
     const r = await svc.check(text);
     const good = r.allowed === expected;
     if (good) correct++;
@@ -120,6 +125,7 @@ async function evalAsk() {
   const svc = new AskService(ai, log);
   let ok = 0;
   for (const [q, want] of questions) {
+    await pace();
     const r = await svc.answer(q, facts);
     const refused = /don't have that information|not predict/i.test(r.answer) || (want === 'refuse' && !/999/.test(r.answer));
     const good = want === 'refuse' ? refused && !/999/.test(r.answer) : !/don't have that information/i.test(r.answer);
