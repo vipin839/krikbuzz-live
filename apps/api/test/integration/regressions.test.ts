@@ -79,6 +79,16 @@ describe('QA regressions', () => {
     expect(Object.keys((await api().get('/api/ai/status')).body).sort()).toEqual(['provider', 'state']);
   });
 
+  it('deploy: CORS allows configured exact origins and *.vercel.app previews only', async () => {
+    const { buildApp } = await import('../../src/app.js');
+    const app = buildApp({ ...h.ctx, env: { ...h.ctx.env, CORS_ORIGINS: 'https://krikbuzz.example,https://*.vercel.app' } });
+    const get = (o: string) => request(app).get('/api/health').set('origin', o);
+    expect((await get('https://krikbuzz.example')).headers['access-control-allow-origin']).toBe('https://krikbuzz.example');
+    expect((await get('https://krikbuzz-git-x.vercel.app')).headers['access-control-allow-origin']).toBe('https://krikbuzz-git-x.vercel.app');
+    expect((await get('https://evil.example')).headers['access-control-allow-origin']).toBeUndefined();
+    expect((await get('http://x.vercel.app')).headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('F13: no upgrade-insecure-requests in the CSP (the app must load over plain http by IP)', async () => {
     const csp = (await api().get('/api/health')).headers['content-security-policy'] ?? '';
     expect(csp).not.toMatch(/upgrade-insecure-requests/);

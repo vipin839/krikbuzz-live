@@ -80,10 +80,16 @@ export function buildApp(ctx: Context): express.Express {
     }),
   );
 
-  const allowed = new Set(env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean));
+  // CORS for a frontend on another host (the Vercel web app). Entries are exact origins, or
+  // "https://*.vercel.app" style patterns for preview deployments. Auth is a bearer header, not cookies.
+  const entries = env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
+  const exact = new Set(entries.filter((e) => !e.includes('*')));
+  const suffixes = entries.filter((e) => e.includes('://*.')).map((e) => ({ scheme: e.split('://')[0] ?? 'https', suffix: e.split('://*')[1] ?? '' }));
+  const corsAllowed = (origin: string) =>
+    exact.has(origin) || suffixes.some((p) => origin.startsWith(`${p.scheme}://`) && origin.endsWith(p.suffix) && !origin.slice(p.scheme.length + 3).includes('/'));
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && allowed.has(origin)) {
+    if (origin && corsAllowed(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
@@ -240,7 +246,8 @@ export function buildApp(ctx: Context): express.Express {
   app.use('/api', api);
 
   // ---- Web client (same origin) ----
-  const webDir = env.WEB_DIST_DIR ?? path.resolve(process.cwd(), '../web/dist');
+  // Absolute either way: res.sendFile refuses relative paths.
+  const webDir = path.resolve(env.WEB_DIST_DIR ?? path.join(process.cwd(), '../web/dist'));
   if (fs.existsSync(path.join(webDir, 'index.html'))) {
     // Source maps stay private (built as 'hidden' for local debugging only).
     app.get(/\.map$/, (_req, res) => {

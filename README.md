@@ -1,53 +1,98 @@
 # Krikbuzz Live
 
 A real-time cricket match centre: live scoreboard, ball-by-ball feed with AI commentary, over-by-over
-predictions with a leaderboard, moderated fan chat and "Ask the match" — driven by an always-live
-simulated match (`demo`) that bowls a ball every 2.5 seconds, forever.
+predictions with a leaderboard, moderated fan chat and "Ask the match" — driven by an always-live simulated match
+(`demo`) that bowls a ball every 2.5 seconds, forever.
 
 > Built solo for India AI Open 2026, Round 2 (Full Stack Developer · Build).
-> Work in progress — the feature status table below is only ticked after verification.
+> **Live link:** _added after deployment_ · Deployment guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+
+![Match centre](docs/screenshots/match-centre-desktop.png)
+
+## Test logins
+| Role | Email | Password |
+|---|---|---|
+| Fan | `fan@krikbuzz.live` | `KrikbuzzFan#2026` |
+| Admin (can call `POST /api/matches/demo/simulate`) | `admin@krikbuzz.live` | `KrikbuzzAdmin#2026` |
+Or sign up — public signup always creates a fan.
+
+## Feature status (verified — see [docs/QA_REPORT.md](docs/QA_REPORT.md))
+| Requirement | Status | How it was verified |
+|---|---|---|
+| M1 Auth and roles | ✅ | bcrypt + JWT bearer; roles enforced server-side; forged/expired tokens and role escalation tested |
+| M2 Live feed and data model | ✅ | every delivery stored with a unique, increasing `seq`; legal-ball overs, extras, run rate; scorecard checked against stored balls |
+| M3 Realtime + reconnect replay | ✅ (local) | `/ws?matchId=&since=`: catch-up buffer → DB replay → dedupe → live; 50 clients p95 15 ms; reconnects gap-free; races tested |
+| M4 Predictions and leaderboard | ✅ | locked at the over's first ball (row lock), one per fan per over (unique index), scored exactly once 10/3/0 |
+| M5 Fan chat | ✅ | realtime, 5 msgs / 10 s → 429, rules + AI moderation → 422, never stored when rejected |
+| M6 AI commentary / Ask the match | ✅ | Gemini; commentary off the live path and validated per ball; answers from SQL facts with numeric/name validation and honest refusals |
+| M7 Product quality | ✅ | responsive 400/400 cells, axe 0 violations, Lighthouse 95 mobile / 100 desktop, loading/empty/error states |
+| G1 Redis 2-instance fan-out | ✅ (local) | 2 instances + Redis, 50 clients on the follower; leader failover without a seq gap |
+| G2 AI innings summary | ✅ | 3 highlights + summary per innings, validated against stored facts, deterministic fallback |
+| Live deployment | ⏳ | Vercel (web) + Render (API) — see docs/DEPLOYMENT.md |
 
 ## Stack
-TypeScript monorepo (pnpm): Express 5 + native `ws` WebSockets + PostgreSQL (Drizzle) on the server,
-React + Vite on the web, optional Redis pub/sub for multi-instance fan-out, any OpenAI-compatible LLM
-(Groq recommended). See [ARCHITECTURE.md](ARCHITECTURE.md) and [WORK_PLAN.md](WORK_PLAN.md).
+TypeScript monorepo (pnpm): **Express 5 + native `ws` + PostgreSQL (Drizzle)** on the server, **React + Vite +
+Tailwind** on the web, optional **Redis** pub/sub for multi-instance fan-out, **Gemini** through an
+OpenAI-compatible adapter (any compatible provider works). Architecture and trade-offs:
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Repository layout
 ```
-apps/api          Express API, WebSocket hub, simulator, AI services
-apps/web          React client (mobile-first)
+apps/api          Express API, WebSocket hub, simulator, outbox relay, AI services (+ tests)
+apps/web          React client (mobile-first), live store, design system page (/design-system)
 packages/shared   Wire types + pure cricket/prediction maths shared by both
-docs/             Decisions, integration contract, reports
+scripts/          50-client WebSocket load + reconnect test
+docs/             Integration contract, design, QA reports, deployment, decisions
 ```
 
-## Local setup
+## Run locally
 Requirements: Node 20+, pnpm 10, PostgreSQL 14+ (or Docker), optionally Redis.
-
 ```bash
 pnpm install
 ```
 ```bash
-docker compose up -d          # Postgres + Redis for local dev
+docker compose up -d          # Postgres + Redis
 ```
 ```bash
-cp .env.example .env          # then set JWT_SECRET
+cp .env.example .env          # set JWT_SECRET; AI is optional (AI_PROVIDER=none uses labelled fallbacks)
 ```
 ```bash
-pnpm dev                      # migrates the DB, starts API + simulator + web
+pnpm dev                      # API on :8080 (migrates, seeds accounts, starts the simulator) + web on :5173
 ```
+Production-like: `pnpm build && pnpm start` serves API, WebSocket and the built app on one port; or
+`docker build -t krikbuzz . && docker run -p 8080:8080 --env-file .env krikbuzz`.
 
-## Feature status
-| Requirement | Status |
-|---|---|
-| M1 Auth and roles | in progress |
-| M2 Live feed and scoreboard | in progress |
-| M3 Realtime + reconnect replay | planned |
-| M4 Predictions and leaderboard | planned |
-| M5 Fan chat | planned |
-| M6 AI commentary / Ask the match | planned |
-| M7 Product quality | planned |
-| G1 Redis 2-instance fan-out | planned |
-| G2 AI innings summary | planned |
+## Tests
+```bash
+pnpm test                     # shared + web unit tests, API unit/integration/WebSocket/race tests (needs Postgres)
+```
+```bash
+pnpm --filter @krikbuzz/api eval:ai                       # real-model AI evaluation (needs an AI key)
+```
+```bash
+node scripts/ws-loadtest.mjs http://localhost:8080 --report docs/reports/ws-loadtest-local.md
+```
+CI runs typecheck, all tests against Postgres and the production build on every push (`.github/workflows/ci.yml`).
+
+## API (contract unchanged from the brief)
+`GET /api/health` · `POST /api/auth/signup` · `POST /api/auth/login` · `GET /api/matches` ·
+`GET /api/matches/:id/balls?since=<seq>` · `POST /api/matches/:id/predictions` · `GET /api/matches/:id/leaderboard` ·
+`POST /api/matches/:id/chat` · `POST /api/matches/:id/ask` · `POST /api/matches/:id/simulate` (admin) ·
+WebSocket `/ws?matchId=<id>&since=<seq>`. Full request/response shapes and event types:
+[docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md).
+
+## Documentation
+- [ARCHITECTURE.md](ARCHITECTURE.md) — design, data model, reconnect replay, trade-offs
+- [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md) — API and WebSocket contract
+- [docs/UI_REFERENCE_ANALYSIS.md](docs/UI_REFERENCE_ANALYSIS.md) — design direction and tokens
+- [docs/QA_REPORT.md](docs/QA_REPORT.md) — QA loop results, with per-area reports
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Vercel + Render setup
+- [WORK_PLAN.md](WORK_PLAN.md) · [AI_USAGE_LOG.md](AI_USAGE_LOG.md)
+
+## Known limitations
+Free-tier LLM quota (when it is exhausted, commentary falls back to labelled template lines); 100k-fan scale is a
+reasoned design, not a measurement; English only; light theme only; not tested in Safari/Firefox or with a real
+screen reader.
 
 ## AI usage
-See [AI_USAGE_LOG.md](AI_USAGE_LOG.md).
+Built with Claude Code as a coding agent; every change was tested and reviewed. What was delegated, verified and
+rejected is logged in [AI_USAGE_LOG.md](AI_USAGE_LOG.md).

@@ -1,0 +1,47 @@
+# Render Blueprint: the always-on API + WebSocket + simulator (also serves the web app same-origin).
+# Render dashboard → New → Blueprint → pick this repo. Values marked `sync: false` are entered in the dashboard.
+services:
+  - type: web
+    name: krikbuzz-live-api
+    runtime: docker
+    plan: free
+    region: singapore # closest Render region to India; put the database in the same region
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY_HOPS
+        value: "1" # Render's proxy sits in front: trust exactly one hop for client IPs
+      - key: DATABASE_URL
+        sync: false # Neon/Supabase connection string
+      - key: DATABASE_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false # e.g. https://krikbuzz-live.vercel.app,https://*.vercel.app
+      - key: ADMIN_EMAIL
+        value: admin@krikbuzz.live
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DEMO_FAN_EMAIL
+        value: fan@krikbuzz.live
+      - key: DEMO_FAN_PASSWORD
+        sync: false
+      - key: AI_PROVIDER
+        value: openai_compatible
+      - key: AI_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: AI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: AI_API_KEY
+        sync: false # Gemini key from https://aistudio.google.com/apikey
+      - key: AI_MAX_RPM
+        value: "12"
+      - key: BALL_RETENTION_HOURS
+        value: "24" # keeps the free database small; leaderboard history is kept
+      - key: LOG_LEVEL
+        value: info
