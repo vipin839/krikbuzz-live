@@ -33,11 +33,11 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Typecheck (lint step: strict TypeScript)
+      - name: "Typecheck (strict TypeScript is the lint step)"
         run: pnpm -r typecheck
-      - name: Unit tests (shared, web)
+      - name: "Unit tests (shared, web)"
         run: pnpm --filter @krikbuzz/shared --filter @krikbuzz/web test
-      - name: API tests (unit, integration, WebSocket, race, regression) against Postgres
+      - name: "API tests (unit, integration, WebSocket, race, regression) against Postgres"
         run: pnpm --filter @krikbuzz/api test
-      - name: Production build
+      - name: "Production build"
         run: pnpm build
