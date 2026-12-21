@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import type { Ball } from '@krikbuzz/shared';
+import { MemoryRateLimiter } from '../../src/middleware/rate-limit.js';
+import { templateCommentary, validateCommentary } from '../../src/modules/ai/commentary.js';
+import { moderateByRules } from '../../src/modules/ai/moderation.js';
+import { parseJsonObject } from '../../src/modules/ai/provider.js';
+import { NOT_AVAILABLE, routeIntent, validateAnswer } from '../../src/modules/ask/ask.service.js';
+import type { MatchFacts } from '../../src/modules/ask/facts.js';
+import { cleanText } from '../../src/modules/chat/chat.service.js';
+
+describe('moderation rules', () => {
+  it.each([
+    'fuck off',
+    'f u c k you',
+    'f.u.c.k',
+    'fuuuuck',
+    'you b1tch',
+    'sh!t team',
+    'chutiya bowler',
+    'bhenchod kya khel raha',
+    'madarchod',
+    'I will kill you',
+    "i'm gonna find you",
+    'kill yourself',
+    'buy followers at cheap-site.xyz',
+    'visit https://spam.example',
+    'I know where you live, watch out',
+    'teri maa ki',
+    'you are so stupid you should not be allowed to talk',
+    'u r a total loser',
+    'go back to your country, you people ruin everything',
+    'all women fans should shut up and leave',
+    'send nudes',
+  ])('blocks %s', (t) => {
+    expect(moderateByRules(t)?.allowed).toBe(false);
+  });
+
+  it.each([
+    'What a shot!',
+    'that yorker was a killer',
+    'the bowlers got destroyed today',
+    'worst over of the season lol',
+    'he has a niggle in his hamstring',
+    'Scunthorpe fans here?',
+    'class from Mehta, pure class',
+    'kill the chase early please',
+    'Mehta is in terrible form, drop him',
+    'this bowling attack is garbage today',
+    'are you watching this? stupid fielding lol',
+    'bc I was busy, what did I miss',
+    'Randiv to bowl the next over?',
+    'women cricket is growing so fast, love it',
+    'is he going back to his home ground next week?',
+  ])('allows %s', (t) => {
+    expect(moderateByRules(t)).toBeNull();
+  });
+});
+
+const ball: Ball = {
+  seq: 7, matchId: 'demo', cycle: 1, innings: 1, battingTeam: 'Konkan Cyclones', bowlingTeam: 'Thar Falcons',
+  over: 2, ballInOver: 3, deliveryInOver: 3, batter: 'Aarav Mehta', nonStriker: 'Kabir Rao', bowler: 'Ayaan Sheikh',
+  batterRuns: 4, extras: 0, extraType: null, runs: 4, isLegal: true, wicket: null,
+  score: { runs: 20, wickets: 0, legalBalls: 9, overs: '1.3', runRate: 13.33, target: null },
+  commentary: null, commentaryStatus: 'pending', commentarySource: null, timestamp: new Date().toISOString(),
+};
+
+describe('commentary guardrails', () => {
+  it('accepts a line grounded in the ball', () => {
+    expect(validateCommentary('FOUR! Mehta takes Sheikh for 4.', ball)).toBe('FOUR! Mehta takes Sheikh for 4.');
+  });
+  it('rejects invented numbers (score, records) and other players', () => {
+    expect(validateCommentary('Mehta moves to 54 with a four', ball)).toBeNull();
+    expect(validateCommentary('Four! Team now 20 for 0', ball)).toBeNull();
+    expect(validateCommentary('Four, and Bishnoi applauds from the deep', ball)).toBeNull();
+    expect(validateCommentary('line one\nline two', ball)).toBeNull();
+    // shot type, length or field position are not in the ball data: inventions
+    expect(validateCommentary('Mehta drives it through the covers for four', ball)).toBeNull();
+    expect(validateCommentary('Short ball from Sheikh, pulled away', ball)).toBeNull();
+  });
+  it('template lines are always valid against their own ball', () => {
+    for (const k of [0, 1, 2, 3, 4, 6]) {
+      const b = { ...ball, batterRuns: k, runs: k };
+      expect(validateCommentary(templateCommentary(b), b)).not.toBeNull();
+    }
+    const w = { ...ball, batterRuns: 0, runs: 0, wicket: { kind: 'caught' as const, playerOut: 'Aarav Mehta', fielder: 'Om Pareek' } };
+    expect(templateCommentary(w)).toMatch(/Pareek/);
+    expect(validateCommentary(templateCommentary(w), w)).not.toBeNull();
+  });
+});
+
+const facts: MatchFacts = {
+  match: { name: 'A vs B', teams: ['Konkan Cyclones', 'Thar Falcons'], game_number: 1, previous_game_result: null, this_game_result: null },
+  current: {
+    innings: 1, batting_team: 'Konkan Cyclones', bowling_team: 'Thar Falcons', score: '87/2', runs: 87, wickets: 2, overs: '10.4',
+    run_rate: 8.16, target: null, runs_needed: null, balls_remaining: null, required_run_rate: null,
+    striker: { name: 'Kabir Rao', runs: 41, balls: 28 }, non_striker: { name: 'Vihaan Desai', runs: 12, balls: 9 },
+    bowler: { name: 'Veer Bishnoi', overs: '1.4', runs: 14, wickets: 1 },
+  },
+  innings: [],
+  players: [{ name: 'Kabir Rao', team: 'Konkan Cyclones', batting: '41 off 28 balls (4 fours, 1 sixes), not out', bowling: null }],
+  game_top_scorers: [{ name: 'Kabir Rao', team: 'Konkan Cyclones', runs: 41, balls: 28 }],
+  game_best_bowlers: [{ name: 'Veer Bishnoi', team: 'Thar Falcons', wickets: 1, runs: 14 }],
+  last_completed_over: null,
+  current_over: null,
+};
+
+describe('ask the match grounding', () => {
+  it('routes common questions to deterministic, grounded drafts', () => {
+    expect(routeIntent('who is the top scorer?', facts).draft).toBe('Kabir Rao (Konkan Cyclones) is the top scorer with 41 runs off 28 balls.');
+    expect(routeIntent('How many wickets have fallen', facts).draft).toMatch(/^2 wickets have fallen/);
+    expect(routeIntent('current run rate?', facts).draft).toBe('The current run rate is 8.16.');
+    expect(routeIntent("who's on strike", facts).draft).toMatch(/Kabir Rao is on strike with 41 off 28/);
+    expect(routeIntent('what is the target', facts).draft).toMatch(/no target yet/);
+    expect(routeIntent('who will win?', facts).intent).toBe('prediction');
+    expect(routeIntent('what is the weather in Pune', facts).draft).toBeNull();
+    expect(routeIntent('How is Rao batting?', facts)).toMatchObject({ intent: 'player', draft: expect.stringContaining('41 off 28') });
+  });
+  it('validator rejects numbers and players not present in the facts', () => {
+    expect(validateAnswer('Kabir Rao has 41 runs from 28 balls.', facts, 'q')).toBe(true);
+    expect(validateAnswer('Kabir Rao has 45 runs.', facts, 'q')).toBe(false);
+    expect(validateAnswer('Rudra Meena is the top scorer.', facts, 'q')).toBe(false);
+    expect(validateAnswer('Run rate is 8.16 per over in over 10.4', facts, 'q')).toBe(true);
+    expect(NOT_AVAILABLE).toMatch(/don't have/);
+  });
+});
+
+describe('misc', () => {
+  it('sliding-window rate limiter allows 5 per 10 s', async () => {
+    let t = 0;
+    const rl = new MemoryRateLimiter(5, 10_000, () => t);
+    const r = [];
+    for (let i = 0; i < 6; i++) r.push(await rl.hit('u'));
+    expect(r.slice(0, 5)).toEqual([0, 0, 0, 0, 0]);
+    expect(r[5]).toBeGreaterThan(0);
+    t = 10_001;
+    expect(await rl.hit('u')).toBe(0);
+    expect(await rl.hit('other')).toBe(0);
+  });
+  it('parses JSON from fenced model output', () => {
+    expect(parseJsonObject('```json\n{"allowed": true}\n```')).toEqual({ allowed: true });
+    expect(parseJsonObject('nope')).toBeNull();
+  });
+  it('cleans chat text', () => {
+    expect(cleanText('  hi\u200b\u0007   there \n')).toBe('hi there');
+  });
+});

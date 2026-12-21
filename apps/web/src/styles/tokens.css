@@ -1,0 +1,85 @@
+/*
+ * Krikbuzz Live design tokens — the single place for colour, radius, shadow, type and motion.
+ * Documented in docs/UI_REFERENCE_ANALYSIS.md (contrast ratios measured there).
+ */
+@theme {
+  --color-canvas: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-subtle: #f0efea;
+  --color-line: #e5e3dc;
+  --color-line-strong: #d3d0c6;
+  /* form-control borders: 3.5:1 on white (WCAG 1.4.11 non-text contrast) */
+  --color-line-input: #858a86;
+  --color-ink: #1b1f1d;
+  --color-ink-2: #4a514d;
+  --color-muted: #6a716d;
+  --color-accent: #1e7457;
+  --color-accent-strong: #165a43;
+  --color-accent-soft: #e2f0e9;
+  --color-live: #1f8a4c;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fbe9e7;
+  --color-warning: #8a5a0b;
+  --color-warning-soft: #fbf1dc;
+  --color-info: #2a5f96;
+  --color-info-soft: #e6eef7;
+
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1rem;
+  --text-score: 2.75rem;
+  --text-score--line-height: 1;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --shadow-card: 0 1px 2px rgb(27 31 29 / 0.04);
+  --shadow-raised: 0 1px 2px rgb(27 31 29 / 0.05), 0 12px 32px -16px rgb(27 31 29 / 0.18);
+
+  --breakpoint-2xl: 1440px;
+
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 280ms;
+
+  --animate-enter: enter var(--duration-slow) var(--ease-out-soft) both;
+  --animate-flash: flash 1200ms var(--ease-out-soft) both;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes flash {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+      background-color: var(--color-accent-soft);
+    }
+    30% {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      background-color: transparent;
+    }
+  }
+  @keyframes shimmer {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.55;
+    }
+  }
+}

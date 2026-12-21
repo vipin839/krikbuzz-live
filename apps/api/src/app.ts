@@ -1,0 +1,285 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import compression from 'compression';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
+import { z } from 'zod';
+import { BUCKETS } from '@krikbuzz/shared';
+import type { Context } from './context.js';
+import { buildFacts } from './modules/ask/facts.js';
+import { toPublicUser } from './modules/auth/auth.service.js';
+import type { ForcedOutcome } from './simulator/engine.js';
+import { HttpError, notFound } from './utils/errors.js';
+import { parse } from './utils/validate.js';
+
+const matchIdParam = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, 'invalid match id');
+
+const signupSchema = z.object({
+  email: z.string().trim().email().max(254),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(40),
+});
+const loginSchema = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(128) });
+const MAX_SEQ = 2_147_483_647; // balls.seq is a Postgres integer
+/** Every ball after `since` (the contract). `limit` is an optional page size; without it the whole
+ *  retained history after `since` is returned, bounded by a safety ceiling. */
+const BALLS_CEILING = 50_000;
+const ballsQuery = z.object({
+  since: z.coerce.number().int().min(0).max(MAX_SEQ).default(0),
+  limit: z.coerce.number().int().min(1).max(BALLS_CEILING).default(BALLS_CEILING),
+});
+/** JSON numbers, or digit strings (lenient for clients), but never booleans/arrays that z.coerce would accept. */
+const intField = z.union([z.number().int(), z.string().regex(/^\d+$/).transform(Number)]);
+const predictionSchema = z.object({
+  innings: intField.pipe(z.number().min(1).max(2)),
+  over: intField.pipe(z.number().min(1)),
+  bucket: z.enum(BUCKETS),
+});
+const chatSchema = z.object({ text: z.string().max(2000) });
+const askSchema = z.object({ question: z.string().trim().min(2, 'Ask a question').max(300) });
+const simulateSchema = z.object({
+  outcome: z.enum(['dot', '1', '2', '3', '4', '6', 'wicket', 'wide', 'no_ball', 'bye', 'leg_bye']).optional(),
+  count: intField.pipe(z.number().min(1).max(12)).default(1),
+});
+
+function clientIp(req: Request): string {
+  return req.ip ?? req.socket.remoteAddress ?? 'unknown';
+}
+
+async function limit(limiter: { hit(k: string): Promise<number> }, key: string, message: string) {
+  const wait = await limiter.hit(key);
+  if (wait > 0) throw new HttpError(429, 'RATE_LIMITED', message, { retryAfterMs: wait });
+}
+
+export function buildApp(ctx: Context): express.Express {
+  const { env, guards } = ctx;
+  const app = express();
+  app.disable('x-powered-by');
+  // Only trust X-Forwarded-For when there really is a proxy in front (TRUST_PROXY_HOPS), otherwise a
+  // client could forge it to dodge the per-IP rate limits.
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:'],
+          fontSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'", 'ws:', 'wss:'],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          // Upgrading same-origin requests to https breaks the page whenever it is served over plain
+          // http by IP; production TLS is handled by the platform and by HSTS below.
+          upgradeInsecureRequests: null,
+        },
+      },
+      hsts: env.NODE_ENV === 'production',
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+
+  // CORS for a frontend on another host (the Vercel web app). Entries are exact origins, or
+  // "https://*.vercel.app" style patterns for preview deployments. Auth is a bearer header, not cookies.
+  const entries = env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
+  const exact = new Set(entries.filter((e) => !e.includes('*')));
+  const suffixes = entries.filter((e) => e.includes('://*.')).map((e) => ({ scheme: e.split('://')[0] ?? 'https', suffix: e.split('://*')[1] ?? '' }));
+  const corsAllowed = (origin: string) =>
+    exact.has(origin) || suffixes.some((p) => origin.startsWith(`${p.scheme}://`) && origin.endsWith(p.suffix) && !origin.slice(p.scheme.length + 3).includes('/'));
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && corsAllowed(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      if (req.method === 'OPTIONS') return void res.sendStatus(204);
+    }
+    next();
+  });
+  // gzip/brotli for JSON and the SPA's assets (the 446 KB bundle is ~138 KB compressed).
+  app.use(compression());
+  app.use(express.json({ limit: '16kb' }));
+
+  const api = express.Router();
+
+  api.get('/health', (_req, res) => {
+    res.json({ status: 'ok' });
+  });
+
+  // Operational detail (instance ids, leader, socket stats) is for admins only.
+  api.get('/status', guards.requireAuth, guards.requireRole('admin'), async (_req, res) => {
+    const m = await ctx.matches.get('demo').catch(() => null);
+    res.json({
+      instanceId: ctx.instanceId,
+      leader: ctx.leader.isLeader,
+      bus: ctx.bus.kind,
+      simulator: { running: ctx.runner.active, lastBallAt: ctx.runner.lastBallAt, intervalMs: env.BALL_INTERVAL_MS, lastSeq: m?.lastSeq ?? null },
+      websocket: { connections: ctx.hub.connections, ...ctx.hub.stats },
+      ai: ctx.ai.status(),
+      commentaryQueue: ctx.commentary.pending,
+    });
+  });
+
+  api.get('/ai/status', (_req, res) => {
+    // Public: only what the UI needs to label answers honestly; errors and timings stay internal.
+    const s = ctx.ai.status();
+    res.json({ state: s.state, provider: s.provider.split(':')[0] });
+  });
+
+  // ---- Auth ----
+  api.post('/auth/signup', async (req, res) => {
+    await limit(ctx.limiters.signup, clientIp(req), 'Too many sign-ups from this network, try again later');
+    const body = parse(signupSchema, req.body);
+    res.status(201).json(await ctx.auth.signup(body));
+  });
+
+  api.post('/auth/login', async (req, res) => {
+    const body = parse(loginSchema, req.body);
+    await limit(ctx.limiters.loginIp, clientIp(req), 'Too many login attempts from this network, wait a minute');
+    await limit(ctx.limiters.login, `${clientIp(req)}:${body.email.toLowerCase()}`, 'Too many login attempts, wait a minute');
+    res.json(await ctx.auth.login(body));
+  });
+
+  api.get('/auth/me', guards.requireAuth, async (req, res) => {
+    const u = await ctx.auth.getUser(req.user!.id);
+    if (!u) throw notFound();
+    res.json({ user: toPublicUser(u) });
+  });
+
+  // ---- Matches ----
+  api.get('/matches', async (_req, res) => {
+    res.json({ matches: await ctx.matches.list() });
+  });
+
+  api.get('/matches/:id', async (req, res) => {
+    res.json({ match: await ctx.matches.get(parse(matchIdParam, req.params.id)) });
+  });
+
+  api.get('/matches/:id/balls', async (req, res) => {
+    const id = parse(matchIdParam, req.params.id);
+    const q = parse(ballsQuery, req.query);
+    const list = await ctx.matches.ballsSince(id, q.since, q.limit);
+    res.json({ balls: list, hasMore: list.length === q.limit, nextSince: list.length ? list[list.length - 1]!.seq : q.since });
+  });
+
+  api.get('/matches/:id/scorecard', async (req, res) => {
+    res.json({ scorecard: await ctx.matches.scorecard(parse(matchIdParam, req.params.id)) });
+  });
+
+  api.get('/matches/:id/summaries', async (req, res) => {
+    const id = parse(matchIdParam, req.params.id);
+    await ctx.matches.getRow(id);
+    res.json({ summaries: await ctx.summaries.list(id) });
+  });
+
+  // ---- Predictions ----
+  api.post('/matches/:id/predictions', guards.requireAuth, async (req, res) => {
+    const id = parse(matchIdParam, req.params.id);
+    const body = parse(predictionSchema, req.body);
+    const prediction = await ctx.predictions.create(id, req.user!.id, body);
+    res.status(201).json({ prediction });
+  });
+
+  api.get('/matches/:id/predictions/me', guards.requireAuth, async (req, res) => {
+    const id = parse(matchIdParam, req.params.id);
+    const match = await ctx.matches.get(id);
+    res.json({ predictions: await ctx.predictions.mine(id, req.user!.id), window: match.predictionWindow });
+  });
+
+  api.get('/matches/:id/leaderboard', guards.optionalAuth, async (req, res) => {
+    const id = parse(matchIdParam, req.params.id);
+    await ctx.matches.getRow(id);
+    const leaderboard = await ctx.predictions.leaderboard(id, 50);
+    let me = req.user ? (leaderboard.find((e) => e.userId === req.user!.id) ?? null) : null;
+    if (req.user && !me) me = await ctx.predictions.rankOf(id, req.user.id);
+    res.json({ leaderboard, me });
+  });
+
+  // ---- Chat ----
+  api.post('/matches/:id/chat', guards.requireAuth, async (req, res) => {
+    const id = parse(matchIdParam, req.params.id);
+    const body = parse(chatSchema, req.body);
+    if (body.text.trim().length > env.CHAT_MAX_LENGTH) {
+      throw new HttpError(400, 'BAD_REQUEST', `Messages can be at most ${env.CHAT_MAX_LENGTH} characters`);
+    }
+    const message = await ctx.chat.post(id, { id: req.user!.id, name: req.user!.name }, body.text);
+    res.status(201).json({ message });
+  });
+
+  api.get('/matches/:id/chat', async (req, res) => {
+    const id = parse(matchIdParam, req.params.id);
+    await ctx.matches.getRow(id);
+    res.json({ messages: await ctx.chat.recent(id, 50) });
+  });
+
+  // ---- Ask the match ----
+  api.post('/matches/:id/ask', guards.optionalAuth, async (req, res) => {
+    const id = parse(matchIdParam, req.params.id);
+    const { question } = parse(askSchema, req.body);
+    await limit(ctx.limiters.ask, req.user?.id ?? clientIp(req), 'Too many questions, wait a moment');
+    const summary = await ctx.matches.get(id);
+    const card = await ctx.matches.scorecard(id);
+    const facts = await buildFacts(ctx.database.db, summary, card, env.MATCH_OVERS);
+    const result = await ctx.ask.answer(question, facts);
+    res.json({ ...result, asOfSeq: summary.lastSeq });
+  });
+
+  // ---- Admin ----
+  api.post('/matches/:id/simulate', guards.requireAuth, guards.requireRole('admin'), async (req, res) => {
+    const id = parse(matchIdParam, req.params.id);
+    const body = parse(simulateSchema, req.body ?? {});
+    const bowled = [];
+    for (let i = 0; i < body.count; i++) {
+      // Same code path as the automatic simulator; the match row lock serialises them.
+      const out = await ctx.pipeline.bowl(id, body.outcome as ForcedOutcome | undefined);
+      bowled.push(out.ball);
+    }
+    res.status(201).json({ balls: bowled });
+  });
+
+  api.use(() => {
+    throw notFound('No such API endpoint');
+  });
+
+  app.use('/api', api);
+
+  // ---- Web client (same origin) ----
+  // Absolute either way: res.sendFile refuses relative paths.
+  const webDir = path.resolve(env.WEB_DIST_DIR ?? path.join(process.cwd(), '../web/dist'));
+  if (fs.existsSync(path.join(webDir, 'index.html'))) {
+    // Source maps stay private (built as 'hidden' for local debugging only).
+    app.get(/\.map$/, (_req, res) => {
+      res.sendStatus(404);
+    });
+    app.use(express.static(webDir, { index: false, maxAge: '1h', setHeaders: (res, p) => {
+      if (p.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } }));
+    app.get(/^\/(?!api\/|ws$).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(webDir, 'index.html'));
+    });
+  }
+
+  // ---- Errors: one JSON shape everywhere ----
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof HttpError) {
+      if (err.status === 429 && typeof (err.details as { retryAfterMs?: number })?.retryAfterMs === 'number') {
+        res.setHeader('Retry-After', Math.ceil((err.details as { retryAfterMs: number }).retryAfterMs / 1000));
+      }
+      return void res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
+    }
+    const e = err as { type?: string; status?: number };
+    if (e?.type === 'entity.parse.failed') {
+      return void res.status(400).json({ error: { code: 'BAD_JSON', message: 'Request body is not valid JSON' } });
+    }
+    if (e?.type === 'entity.too.large') {
+      return void res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body too large' } });
+    }
+    ctx.log.error({ err, path: req.path }, 'unhandled error');
+    res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong' } });
+  });
+
+  return app;
+}

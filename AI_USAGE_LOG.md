@@ -1,0 +1,59 @@
+# AI usage log
+
+The competition allows any AI tool. This log records truthfully where AI was used, what was checked
+by hand, and what was changed or rejected. Entries are added as work happens.
+
+## Tools
+- **Claude Code** (Anthropic), run as a coding agent in a cloud session against this repository.
+
+## Log
+
+### 21 Dec 2026 — Planning and foundation
+- **Delegated:** reading the brief and rules, proposing the architecture, writing the monorepo
+  scaffolding, the Drizzle schema, shared cricket/prediction functions and the simulator engine.
+- **Decisions made with AI and checked:**
+  - Native `ws` instead of Socket.IO, because the brief defines a raw JSON protocol at `/ws`.
+  - Reconnect design: register the socket in "catch-up" mode, buffer live events, replay from the
+    database, drop buffered duplicates by `seq`, then go live. Checked against the race where a ball
+    is committed between the replay query and the subscription.
+  - Over numbers in predictions are 1-based (over 1 = deliveries 0.1–0.6), the same numbering as the
+    `over` field on every ball, so a client can always predict `lastBall.over + 1`.
+- **Verification:** see test entries below (added when tests are run; nothing is claimed untested).
+
+### 21 Dec 2026 — Backend verification
+- **Tests found real defects, fixed before commit:**
+  - Moderation missed `f*cking` (asterisk masking) → added masked stems; unit tests list blocked and allowed phrases,
+    including cricket words like "niggle" that a naive word list would block.
+  - Test harness hung on shutdown: the outbox relay's LISTEN connection was never released → `relay.stop()` in `close()`.
+  - One test expectation of mine was wrong (0-5 vs 6-10 *is* adjacent = 3 pts); the code was right, the test was fixed.
+- **Verified by running:** 87 backend tests; 50-client load test (single instance and Redis follower);
+  killing the leader instance and watching the other take over without a seq gap.
+
+### 21 Dec 2026 — Frontend
+- **Delegated:** reference analysis, design tokens, component kit, pages, live store.
+- **Checked in a real browser (Playwright/Chromium), defects found and fixed:**
+  - Prediction history returned 401 on first paint: child queries ran before the auth effect configured the token
+    → token getter configured at module load.
+  - Ask page crashed after the second question: an effect written as `() => el.scrollIntoView()` returned a Promise
+    (current Chromium), which React treated as a cleanup function → effects use block bodies.
+  - Score meta line wrapped with a leading "·" on phones; Predict screen pushed below the fold by the full
+    scoreboard → compact scoreboard on non-live sections below `lg`.
+- **Contrast ratios** in the design doc were computed, not estimated (first estimates were slightly off and corrected).
+
+### 21 Dec 2026 — QA loop (owner-approved)
+- **Delegated:** four independent read-only audits run by AI review agents (backend+security, frontend code+performance,
+  UI/UX, accessibility+responsive), each loading the listed skills (see `docs/QA_SKILL_USAGE.md`).
+- **Checked by running, not by reading:** every reviewer finding marked "reproduced" was re-checked; fixes were verified
+  with new regression tests (backend 9, web 5), the reviewers' own axe and responsive scripts, Lighthouse before/after
+  and the browser journey.
+- **AI got things wrong and was caught:**
+  - my first fix for the scoreboard's connection state flashed a "connection lost" banner on every load (Lighthouse
+    showed CLS 0.55); corrected;
+  - adding `role="log"` to the chat list broke its list semantics (axe: 23 violations); moved to a wrapper;
+  - a rename of a variable called `window` missed half the uses; caught by `tsc`;
+  - some of my own test expectations and test setups were wrong (flagged where the code was right).
+- **Real model (Gemini) evaluated, not assumed:** commentary invented shot details → stricter prompt and validator;
+  the free-tier quota could not sustain one call per ball → micro-batching, circuit breaker, request budget.
+- **Rejected AI suggestions:** "allow changing a prediction" (the API contract has no update route); "remove the AI/Auto
+  label on each commentary line" (kept: honest source labelling matters more than less noise); "dark theme" (out of
+  scope for the agreed light design).

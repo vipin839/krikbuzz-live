@@ -155,3 +155,14 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Project
+dist/
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
+test-results/
+reports/*.tmp
+dump.rdb
