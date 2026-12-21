@@ -17,13 +17,17 @@ describe('moderation rules', () => {
     'you b1tch',
     'sh!t team',
     'chutiya bowler',
-    'BC kya khel raha',
+    'bhenchod kya khel raha',
     'madarchod',
     'I will kill you',
     "i'm gonna find you",
     'kill yourself',
     'buy followers at cheap-site.xyz',
     'visit https://spam.example',
+    'I know where you live, watch out',
+    'teri maa ki',
+    'you are so stupid you should not be allowed to talk',
+    'u r a total loser',
   ])('blocks %s', (t) => {
     expect(moderateByRules(t)?.allowed).toBe(false);
   });
@@ -37,6 +41,11 @@ describe('moderation rules', () => {
     'Scunthorpe fans here?',
     'class from Mehta, pure class',
     'kill the chase early please',
+    'Mehta is in terrible form, drop him',
+    'this bowling attack is garbage today',
+    'are you watching this? stupid fielding lol',
+    'bc I was busy, what did I miss',
+    'Randiv to bowl the next over?',
   ])('allows %s', (t) => {
     expect(moderateByRules(t)).toBeNull();
   });
@@ -52,13 +61,16 @@ const ball: Ball = {
 
 describe('commentary guardrails', () => {
   it('accepts a line grounded in the ball', () => {
-    expect(validateCommentary('Mehta drives Sheikh for 4!', ball)).toBe('Mehta drives Sheikh for 4!');
+    expect(validateCommentary('FOUR! Mehta takes Sheikh for 4.', ball)).toBe('FOUR! Mehta takes Sheikh for 4.');
   });
   it('rejects invented numbers (score, records) and other players', () => {
     expect(validateCommentary('Mehta moves to 54 with a four', ball)).toBeNull();
     expect(validateCommentary('Four! Team now 20 for 0', ball)).toBeNull();
     expect(validateCommentary('Four, and Bishnoi applauds from the deep', ball)).toBeNull();
     expect(validateCommentary('line one\nline two', ball)).toBeNull();
+    // shot type, length or field position are not in the ball data: inventions
+    expect(validateCommentary('Mehta drives it through the covers for four', ball)).toBeNull();
+    expect(validateCommentary('Short ball from Sheikh, pulled away', ball)).toBeNull();
   });
   it('template lines are always valid against their own ball', () => {
     for (const k of [0, 1, 2, 3, 4, 6]) {
@@ -80,6 +92,7 @@ const facts: MatchFacts = {
     bowler: { name: 'Veer Bishnoi', overs: '1.4', runs: 14, wickets: 1 },
   },
   innings: [],
+  players: [{ name: 'Kabir Rao', team: 'Konkan Cyclones', batting: '41 off 28 balls (4 fours, 1 sixes), not out', bowling: null }],
   game_top_scorers: [{ name: 'Kabir Rao', team: 'Konkan Cyclones', runs: 41, balls: 28 }],
   game_best_bowlers: [{ name: 'Veer Bishnoi', team: 'Thar Falcons', wickets: 1, runs: 14 }],
   last_completed_over: null,
@@ -95,6 +108,7 @@ describe('ask the match grounding', () => {
     expect(routeIntent('what is the target', facts).draft).toMatch(/no target yet/);
     expect(routeIntent('who will win?', facts).intent).toBe('prediction');
     expect(routeIntent('what is the weather in Pune', facts).draft).toBeNull();
+    expect(routeIntent('How is Rao batting?', facts)).toMatchObject({ intent: 'player', draft: expect.stringContaining('41 off 28') });
   });
   it('validator rejects numbers and players not present in the facts', () => {
     expect(validateAnswer('Kabir Rao has 41 runs from 28 balls.', facts, 'q')).toBe(true);

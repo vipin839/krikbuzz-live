@@ -137,15 +137,35 @@ const INTENTS: Intent[] = [
   },
 ];
 
+/** A question naming a player of this game ("how is Rathore batting?") gets that player's figures. */
+function playerAnswer(q: string, facts: MatchFacts): string | null {
+  const hit = (facts.players ?? []).find((p) => {
+    const parts = p.name.toLowerCase().split(' ');
+    return q.includes(p.name.toLowerCase()) || parts.slice(-1).some((s) => new RegExp(`\\b${s}\\b`).test(q));
+  });
+  if (!hit) return null;
+  const bits = [hit.batting && `batting: ${hit.batting}`, hit.bowling && `bowling: ${hit.bowling}`].filter(Boolean);
+  return bits.length ? `${hit.name} (${hit.team}) — ${bits.join('; ')}.` : `${hit.name} has not batted or bowled yet in this game.`;
+}
+
 export function routeIntent(question: string, facts: MatchFacts): { intent: string | null; draft: string | null } {
   const q = question.toLowerCase();
   for (const i of INTENTS) if (i.test.test(q)) return { intent: i.name, draft: i.answer(facts) };
+  const player = playerAnswer(q, facts);
+  if (player) return { intent: 'player', draft: player };
   return { intent: null, draft: null };
 }
 
 /** Every number and every player name in the answer must come from the facts (or the question). */
-export function validateAnswer(answer: string, facts: MatchFacts, question: string): boolean {
-  const allowed = factNumbers(facts, factNumbers(question));
+const NUMBER_WORDS =
+  /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)\b/i;
+
+export function validateAnswer(answer: string, facts: MatchFacts, _question: string): boolean {
+  // Numbers may come from the facts only — never from the question, or a false premise
+  // ("did Mehta score 87?") could be echoed back as a grounded answer.
+  const allowed = factNumbers(facts);
+  // Spelled-out numbers cannot be checked against the facts, so they are not accepted.
+  if (NUMBER_WORDS.test(answer.replace(/\b(fours?|sixes|six)\b/gi, ''))) return false;
   for (const n of answer.match(/\d+(?:\.\d+)?/g) ?? []) if (!allowed.has(n)) return false;
   const factText = JSON.stringify(facts);
   for (const p of ALL_PLAYERS) {

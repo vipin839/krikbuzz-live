@@ -53,6 +53,8 @@ export interface MatchFacts {
     top_bowlers: { name: string; wickets: number; runs: number; overs: string; economy: number }[];
     wickets_fallen: { wicket: number; player: string; score: number; overs: string }[];
   }[];
+  /** every batter and bowler of this game, for questions about a named player */
+  players: { name: string; team: string; batting: string | null; bowling: string | null }[];
   game_top_scorers: { name: string; team: string; runs: number; balls: number }[];
   game_best_bowlers: { name: string; team: string; wickets: number; runs: number }[];
   last_completed_over: OverFacts | null;
@@ -157,7 +159,24 @@ export async function buildFacts(db: Db, summary: MatchSummary, card: Scorecard,
     }
   }
 
+  const players = new Map<string, { name: string; team: string; batting: string | null; bowling: string | null }>();
+  for (const i of card.innings) {
+    for (const b of i.batting) {
+      players.set(b.name, {
+        name: b.name,
+        team: i.battingTeam,
+        batting: `${b.runs} off ${b.balls} balls (${b.fours} fours, ${b.sixes} sixes), ${b.out ? b.dismissal : 'not out'}`,
+        bowling: players.get(b.name)?.bowling ?? null,
+      });
+    }
+    for (const b of i.bowling) {
+      const prev = players.get(b.name);
+      players.set(b.name, { name: b.name, team: i.bowlingTeam, batting: prev?.batting ?? null, bowling: `${b.wickets} for ${b.runs} in ${b.overs} overs` });
+    }
+  }
+
   return {
+    players: [...players.values()],
     match: {
       name: summary.name,
       teams: [summary.teams.home, summary.teams.away],

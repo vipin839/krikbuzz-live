@@ -21,8 +21,8 @@ export class MockProvider implements LlmProvider {
           ? '{"allowed": false, "category": "harassment", "confidence": 0.95}'
           : '{"allowed": true, "category": "none", "confidence": 0.9}';
       case 'commentary': {
-        const f = JSON.parse(req.user) as { batter: string; bowler: string };
-        return `${f.bowler} runs in to ${f.batter}.`;
+        const balls = JSON.parse(req.user) as { id: number; batter: string; bowler: string }[];
+        return JSON.stringify({ lines: balls.map((b) => ({ id: b.id, line: `${b.bowler} runs in to ${b.batter}.` })) });
       }
       case 'ask': {
         if (req.user.includes('INVENT')) return 'The top scorer has 9999 runs.';

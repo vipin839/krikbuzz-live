@@ -88,6 +88,8 @@ export class AiClient {
   private lastSuccessAt: Date | null = null;
   private lastErrorAt: Date | null = null;
   private lastError: string | null = null;
+  /** Circuit breaker: after a 429 or repeated failures, stop calling the provider until this time. */
+  private openUntil = 0;
 
   constructor(
     private provider: LlmProvider | null,
@@ -132,6 +134,7 @@ export class AiClient {
 
   async complete(req: CompletionRequest): Promise<string> {
     if (!this.provider) throw new AiUnavailableError('no provider configured');
+    if (Date.now() < this.openUntil) throw new AiUnavailableError('circuit open (provider recently refused or failed)');
     let lastErr: unknown;
     for (let attempt = 0; attempt <= this.opts.maxRetries; attempt++) {
       if (!this.take(req.priority)) throw new AiUnavailableError('request budget exhausted');
@@ -149,9 +152,13 @@ export class AiClient {
         this.lastError = ac.signal.aborted ? 'timeout' : (err as Error).message.slice(0, 160);
         const status = (err as { status?: number }).status;
         this.log.warn({ attempt, error: this.lastError }, 'llm call failed');
-        // Do not hammer a provider that is rate limiting us or rejecting the request.
-        if (status !== undefined && status !== 429 && status < 500) break;
-        if (status === 429) break;
+        // Do not hammer a provider that is rate limiting us or rejecting the request: open the breaker.
+        if (status === 429) {
+          this.openUntil = Date.now() + 30_000;
+          break;
+        }
+        if (status !== undefined && status < 500) break;
+        if (this.consecutiveFailures >= 5) this.openUntil = Date.now() + 15_000;
       } finally {
         clearTimeout(timer);
       }
