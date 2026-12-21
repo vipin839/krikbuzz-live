@@ -19,3 +19,23 @@ by hand, and what was changed or rejected. Entries are added as work happens.
   - Over numbers in predictions are 1-based (over 1 = deliveries 0.1–0.6), the same numbering as the
     `over` field on every ball, so a client can always predict `lastBall.over + 1`.
 - **Verification:** see test entries below (added when tests are run; nothing is claimed untested).
+
+### 21 Dec 2026 — Backend verification
+- **Tests found real defects, fixed before commit:**
+  - Moderation missed `f*cking` (asterisk masking) → added masked stems; unit tests list blocked and allowed phrases,
+    including cricket words like "niggle" that a naive word list would block.
+  - Test harness hung on shutdown: the outbox relay's LISTEN connection was never released → `relay.stop()` in `close()`.
+  - One test expectation of mine was wrong (0-5 vs 6-10 *is* adjacent = 3 pts); the code was right, the test was fixed.
+- **Verified by running:** 87 backend tests; 50-client load test (single instance and Redis follower);
+  killing the leader instance and watching the other take over without a seq gap.
+
+### 21 Dec 2026 — Frontend
+- **Delegated:** reference analysis, design tokens, component kit, pages, live store.
+- **Checked in a real browser (Playwright/Chromium), defects found and fixed:**
+  - Prediction history returned 401 on first paint: child queries ran before the auth effect configured the token
+    → token getter configured at module load.
+  - Ask page crashed after the second question: an effect written as `() => el.scrollIntoView()` returned a Promise
+    (current Chromium), which React treated as a cleanup function → effects use block bodies.
+  - Score meta line wrapped with a leading "·" on phones; Predict screen pushed below the fold by the full
+    scoreboard → compact scoreboard on non-live sections below `lg`.
+- **Contrast ratios** in the design doc were computed, not estimated (first estimates were slightly off and corrected).

@@ -238,6 +238,8 @@ export interface MatchSummary {
   score: ScoreSnapshot;
   lastSeq: number;
   predictionWindow: PredictionWindow | null;
+  /** overs per innings (20 for the demo) */
+  matchOvers: number;
   ballIntervalMs: number;
   lastResult: string | null;
 }

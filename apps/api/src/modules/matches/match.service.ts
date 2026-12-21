@@ -86,6 +86,7 @@ export class MatchService {
       },
       lastSeq: m.lastSeq,
       predictionWindow: predictionWindow(st),
+      matchOvers: this.opts.matchOvers,
       ballIntervalMs: this.opts.ballIntervalMs,
       lastResult: m.lastResult ?? null,
     };

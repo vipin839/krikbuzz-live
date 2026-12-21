@@ -50,11 +50,13 @@ end-to-end tests → visual refinement → deploy → docs and walkthrough prep.
 - [x] Innings summary (G2)
 
 ### Phase 8 — Frontend (see UI/UX prompt)
-- [ ] Reference analysis → `docs/UI_REFERENCE_ANALYSIS.md`
-- [ ] Design tokens and component kit
-- [ ] Match centre, scorecard, predictions, leaderboard, chat, ask, auth
-- [ ] WebSocket hook with seq dedupe and gap recovery
-- [ ] Responsive checks 320 → 1920, zoom 200%, reduced motion
+- [x] Reference analysis → `docs/UI_REFERENCE_ANALYSIS.md`
+- [x] Design tokens and component kit; living style guide at `/design-system`
+- [x] Match centre, scorecard, predictions, leaderboard, chat, ask, auth
+- [x] WebSocket store with seq dedupe and gap recovery (+ unit tests)
+- [x] Browser journey (signup → predict → chat → 422 → ask → offline/reconnect → sign out) in Chromium
+- [x] No page-level horizontal overflow: 6 routes × 11 widths (320–1920)
+- [ ] Full responsive matrix incl. landscape/zoom 200%, reduced-motion review, formal a11y audit (QA loop)
 
 ### Phase 9 — Verification
 - [ ] Full test suite green in CI
