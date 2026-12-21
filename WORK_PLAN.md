@@ -19,35 +19,35 @@ end-to-end tests → visual refinement → deploy → docs and walkthrough prep.
 ### Phase 1 — Infrastructure
 - [x] Validated env config (zod)
 - [x] Drizzle schema + first migration (10 tables, DB constraints)
-- [ ] Express app, health endpoint, logging, graceful shutdown
+- [x] Express app, health endpoint, logging, graceful shutdown
 
 ### Phase 2 — Auth and matches
-- [ ] Signup / login, bcrypt, JWT bearer, fan/admin roles, admin bootstrap
-- [ ] `GET /api/matches`, `GET /api/matches/:id/balls?since=`
+- [x] Signup / login, bcrypt, JWT bearer, fan/admin roles, admin bootstrap
+- [x] `GET /api/matches`, `GET /api/matches/:id/balls?since=`
 
 ### Phase 3 — Simulator
-- [ ] Pure engine (legal balls, extras, strike, wickets, innings, cycles) + unit tests
-- [ ] Persistent service: one transaction per ball, `seq` allocation, restart recovery
-- [ ] Single runner via Postgres advisory lock; admin `simulate` goes through same path
+- [x] Pure engine (legal balls, extras, strike, wickets, innings, cycles) + unit tests
+- [x] Persistent service: one transaction per ball, `seq` allocation, restart recovery
+- [x] Single runner via Postgres advisory lock; admin `simulate` goes through same path
 
 ### Phase 4 — Realtime
-- [ ] Transactional outbox + relay
-- [ ] In-memory bus; Redis bus (G1)
-- [ ] `/ws` hub: catch-up buffer, replay, dedupe, heartbeat, backpressure
-- [ ] WebSocket integration tests; 50-client load script
+- [x] Transactional outbox + relay
+- [x] In-memory bus; Redis bus (G1)
+- [x] `/ws` hub: catch-up buffer, replay, dedupe, heartbeat, backpressure
+- [x] WebSocket integration tests; 50-client load script
 
 ### Phase 5 — Predictions and leaderboard
-- [ ] Lock at first delivery of the over (row lock), unique per fan per over
-- [ ] Exactly-once scoring when the over completes; leaderboard
+- [x] Lock at first delivery of the over (row lock), unique per fan per over
+- [x] Exactly-once scoring when the over completes; leaderboard
 
 ### Phase 6 — Chat
-- [ ] Persist + broadcast, 5 msgs / 10 s (429), moderation (422)
+- [x] Persist + broadcast, 5 msgs / 10 s (429), moderation (422)
 
 ### Phase 7 — AI
-- [ ] Provider abstraction (OpenAI-compatible, mock, none) with budget, timeout, retry
-- [ ] Async commentary with transparent template fallback
-- [ ] Ask the match: facts from SQL → LLM → numeric validation → deterministic fallback
-- [ ] Innings summary (G2)
+- [x] Provider abstraction (OpenAI-compatible, mock, none) with budget, timeout, retry
+- [x] Async commentary with transparent template fallback
+- [x] Ask the match: facts from SQL → LLM → numeric validation → deterministic fallback
+- [x] Innings summary (G2)
 
 ### Phase 8 — Frontend (see UI/UX prompt)
 - [ ] Reference analysis → `docs/UI_REFERENCE_ANALYSIS.md`
@@ -58,7 +58,10 @@ end-to-end tests → visual refinement → deploy → docs and walkthrough prep.
 
 ### Phase 9 — Verification
 - [ ] Full test suite green in CI
-- [ ] 50-client run with report in `docs/reports/`
+- [x] 50-client run, local single instance (`docs/reports/ws-loadtest-local.md`)
+- [x] 50-client run against the follower of a 2-instance Redis setup (`docs/reports/ws-loadtest-two-instances.md`)
+- [x] Leader failover: killed the simulator instance, the other took over, seq continued without gap
+- [ ] 50-client run against the live link
 
 ### Phase 10 — Deploy
 - [ ] Docker image, always-on host, managed Postgres, AI key configured
@@ -73,3 +76,7 @@ end-to-end tests → visual refinement → deploy → docs and walkthrough prep.
 - Hosting account (always-on Node process with WebSockets)
 - Managed Postgres (and optionally Redis)
 - LLM API key (Groq recommended: low latency, OpenAI-compatible)
+
+## Notes
+- AI features are verified with the deterministic `mock` provider in tests. A real provider key has not been
+  configured yet, so real-model output quality is still unverified (needs `AI_API_KEY`).
