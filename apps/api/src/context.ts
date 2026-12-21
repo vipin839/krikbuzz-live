@@ -77,8 +77,10 @@ function buildProvider(env: Env): LlmProvider | null {
 export async function createContext(env: Env, overrides: ContextOverrides = {}): Promise<Context> {
   const log = overrides.logger ?? createLogger(env.LOG_LEVEL, env.NODE_ENV === 'development');
   const instanceId = `${process.env.FLY_ALLOC_ID ?? process.env.HOSTNAME ?? 'local'}-${randomBytes(3).toString('hex')}`;
-  const database = createDatabase({ url: env.DATABASE_URL, ssl: env.DATABASE_SSL, max: env.DATABASE_POOL_MAX });
-  if (env.RUN_MIGRATIONS) await runMigrations(database.pool, env.MIGRATIONS_DIR);
+  const sessionUrl = env.DATABASE_URL_UNPOOLED ?? env.DATABASE_URL;
+  const database = createDatabase({ url: env.DATABASE_URL, sessionUrl, ssl: env.DATABASE_SSL, max: env.DATABASE_POOL_MAX });
+  // Migrations hold an advisory lock for their whole run: session state, so the direct connection.
+  if (env.RUN_MIGRATIONS) await runMigrations(database.sessionPool, env.MIGRATIONS_DIR);
   const db = database.db;
   await ensureDemoMatch(db);
 
@@ -94,7 +96,8 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
   const matches = new MatchService(db, { ballIntervalMs: env.BALL_INTERVAL_MS, matchOvers: env.MATCH_OVERS });
   const sim = new SimulatorService(db, { matchOvers: env.MATCH_OVERS, rng: overrides.rng });
   const predictions = new PredictionService(db, { matchOvers: env.MATCH_OVERS });
-  const relay = new OutboxRelay(db, database.pool, bus, log);
+  // The relay's LISTEN connection needs a direct (session) connection; its queries use the normal pool.
+  const relay = new OutboxRelay(db, database.sessionPool, bus, log);
   const kickRelay = () => relay.kick();
 
   const provider = overrides.aiProvider !== undefined ? overrides.aiProvider : buildProvider(env);
@@ -138,7 +141,8 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
 
   let maintenance: NodeJS.Timeout | null = null;
   const leader = new LeaderLock(
-    { url: env.DATABASE_URL, ssl: env.DATABASE_SSL, key: LEADER_LOCK_KEY },
+    // Session-level advisory lock: must not go through a transaction-mode pooler.
+    { url: sessionUrl, ssl: env.DATABASE_SSL, key: LEADER_LOCK_KEY },
     log,
     async () => {
       await relay.start();
