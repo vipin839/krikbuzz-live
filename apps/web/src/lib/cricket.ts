@@ -51,9 +51,10 @@ export function predictionWindowFor(latest: Ball | null, match: MatchSummary | u
   if (!latest || match.lastSeq >= latest.seq) return match.predictionWindow;
   const s = latest.score;
   const inningsOver = s.wickets >= 10 || s.legalBalls >= match.matchOvers * 6 || (s.target !== null && s.runs >= s.target);
-  if (inningsOver) return latest.innings === 1 ? { cycle: latest.cycle, innings: 2, over: 1, status: 'open' } : null;
+  // After the chase ends the server opens the next game straight away: its first over is predictable.
+  if (inningsOver) return latest.innings === 1 ? { cycle: latest.cycle, innings: 2, over: 1, status: 'open' } : { cycle: latest.cycle + 1, innings: 1, over: 1, status: 'open' };
   const next = latest.over + 1;
-  if (next > match.matchOvers) return latest.innings === 1 ? { cycle: latest.cycle, innings: 2, over: 1, status: 'open' } : null;
+  if (next > match.matchOvers) return latest.innings === 1 ? { cycle: latest.cycle, innings: 2, over: 1, status: 'open' } : { cycle: latest.cycle + 1, innings: 1, over: 1, status: 'open' };
   return { cycle: latest.cycle, innings: latest.innings, over: next, status: 'open' };
 }
 
@@ -67,5 +68,12 @@ export function timeAgo(iso: string, now = Date.now()): string {
 }
 
 export function clockTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+/** Chat timestamps: time today, "Mon 21 Dec, 7:01 pm" for older messages. */
+export function messageTime(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay ? clockTime(iso) : d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 }

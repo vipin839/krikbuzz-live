@@ -14,7 +14,8 @@ export const TextField = forwardRef<HTMLInputElement, Props>(function TextField(
   const auto = useId();
   const inputId = id ?? auto;
   const [shown, setShown] = useState(false);
-  const described = [hint ? `${inputId}-hint` : null, error ? `${inputId}-error` : null].filter(Boolean).join(' ') || undefined;
+  // Only reference elements that are rendered: the hint is replaced by the error when there is one.
+  const described = [hint && !error ? `${inputId}-hint` : null, error ? `${inputId}-error` : null].filter(Boolean).join(' ') || undefined;
   return (
     <div className={cn('min-w-0', className)}>
       <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-ink">
@@ -30,7 +31,7 @@ export const TextField = forwardRef<HTMLInputElement, Props>(function TextField(
           className={cn(
             'h-11 w-full min-w-0 rounded-sm border bg-surface px-3 text-[0.9375rem] text-ink placeholder:text-muted',
             'transition-colors duration-(--duration-fast) focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/25',
-            error ? 'border-danger' : 'border-line-strong',
+            error ? 'border-danger' : 'border-line-input',
             revealable && 'pr-11',
           )}
           {...rest}
@@ -39,7 +40,7 @@ export const TextField = forwardRef<HTMLInputElement, Props>(function TextField(
           <button
             type="button"
             onClick={() => setShown((s) => !s)}
-            aria-label={shown ? 'Hide password' : 'Show password'}
+            aria-label="Show password"
             aria-pressed={shown}
             className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-sm text-muted hover:text-ink"
           >

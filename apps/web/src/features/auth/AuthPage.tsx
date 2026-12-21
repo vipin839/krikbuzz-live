@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useRef, useState, type FormEvent } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -22,7 +22,8 @@ function validate(mode: Mode, v: { name: string; email: string; password: string
 }
 
 export function AuthPage({ mode }: { mode: Mode }) {
-  const { login, signup } = useAuth();
+  const { login, signup, user } = useAuth();
+  const alertRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/match/demo';
@@ -39,6 +40,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     const found = validate(mode, values);
     setErrors(found);
     setFormError(null);
@@ -57,21 +59,33 @@ export function AuthPage({ mode }: { mode: Mode }) {
         const next: Errors = {};
         for (const d of err.details as { path: string; message: string }[]) if (d.path in values) next[d.path as keyof Errors] = d.message;
         setErrors(next);
-      } else setFormError(errorMessage(err));
+      } else {
+        setFormError(errorMessage(err));
+        // Keep keyboard focus on the outcome instead of dropping it to the page body.
+        requestAnimationFrame(() => alertRef.current?.focus());
+      }
     } finally {
       setBusy(false);
     }
   }
 
+  // Already signed in (e.g. opened /login from a bookmark): go where they were heading.
+  if (user && !busy) return <Navigate to={from} replace />;
+
   return (
     <div className="mx-auto flex max-w-md flex-col py-6 sm:py-12">
+      <title>{`${isSignup ? 'Create an account' : 'Sign in'} · Krikbuzz Live`}</title>
       <Card className="rounded-lg p-6 sm:p-8">
         <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
           {isSignup ? 'Join' : 'Welcome'} <span className="font-normal text-muted">{isSignup ? 'the stands' : 'back'}</span>
         </h1>
         <p className="mt-1 text-sm text-ink-2">{isSignup ? 'Create a fan account to predict overs, climb the leaderboard and chat.' : 'Sign in to predict, chat and see your points.'}</p>
         <form noValidate onSubmit={onSubmit} className="mt-6 space-y-4">
-          {formError && <Alert tone="danger">{formError}</Alert>}
+          {formError && (
+            <div ref={alertRef} tabIndex={-1} className="rounded-sm">
+              <Alert tone="danger">{formError}</Alert>
+            </div>
+          )}
           {isSignup && <TextField id="auth-name" label="Display name" autoComplete="nickname" maxLength={40} value={values.name} onChange={set('name')} error={errors.name} hint="Shown on the leaderboard and in chat." />}
           <TextField id="auth-email" label="Email" type="email" autoComplete="email" inputMode="email" value={values.email} onChange={set('email')} error={errors.email} />
           <TextField

@@ -1,5 +1,6 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { buttonClass } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { AskPanel } from '../features/ask/AskPanel';
 import { ChatPanel } from '../features/chat/ChatPanel';
@@ -9,17 +10,40 @@ import { MyPredictions, PredictionCard } from '../features/predictions/Predictio
 import { ScorecardView } from '../features/scorecard/ScorecardView';
 import { InningsSummaries } from '../features/summaries/InningsSummaries';
 import { cn } from '../lib/cn';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useMatchId } from './MatchLayout';
 
 const grid = 'grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]';
 
+/** React 19 hoists <title> into <head>: every section names itself (WCAG 2.4.2). */
+function PageTitle({ children }: { children: string }) {
+  return <title>{`${children} · Krikbuzz Live`}</title>;
+}
+
 export function LiveView() {
   const matchId = useMatchId();
-  const [tab, setTab] = useState('feed');
+  // The rail is only part of the layout from lg; below that it is not mounted at all.
+  const wide = useMediaQuery('(min-width: 64rem)');
+  // The open tab lives in the URL so reload and Back keep it.
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('view') === 'scorecard' ? 'scorecard' : 'feed';
+  const setTab = (v: string) =>
+    setParams(
+      (p) => {
+        if (v === 'feed') p.delete('view');
+        else p.set('view', v);
+        return p;
+      },
+      { replace: true },
+    );
   return (
     <div className={grid}>
+      <PageTitle>Live match</PageTitle>
       <div className="min-w-0 space-y-4 sm:space-y-6">
-        <Card aria-label="Match details">
+        <Card aria-labelledby="details-title">
+          <h2 id="details-title" className="sr-only">
+            Match details
+          </h2>
           <Tabs.Root value={tab} onValueChange={setTab}>
             <Tabs.List aria-label="Match details" className="flex gap-1 border-b border-line px-2 sm:px-3">
               {[
@@ -38,20 +62,22 @@ export function LiveView() {
                 </Tabs.Trigger>
               ))}
             </Tabs.List>
-            <Tabs.Content value="feed" className="focus-visible:outline-none">
+            <Tabs.Content value="feed" className="rounded-b-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
               <BallFeed matchId={matchId} />
             </Tabs.Content>
-            <Tabs.Content value="scorecard" className="focus-visible:outline-none">
+            <Tabs.Content value="scorecard" className="rounded-b-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
               <ScorecardView matchId={matchId} />
             </Tabs.Content>
           </Tabs.Root>
         </Card>
         <InningsSummaries matchId={matchId} />
       </div>
-      <aside aria-label="Predict and chat" className="hidden min-w-0 space-y-4 sm:space-y-6 lg:block">
-        <PredictionCard matchId={matchId} />
-        <ChatPanel matchId={matchId} />
-      </aside>
+      {wide && (
+        <aside aria-label="Predictions and chat" className="min-w-0 space-y-4 sm:space-y-6">
+          <PredictionCard matchId={matchId} />
+          <ChatPanel matchId={matchId} />
+        </aside>
+      )}
     </div>
   );
 }
@@ -60,11 +86,12 @@ export function PredictView() {
   const matchId = useMatchId();
   return (
     <div className={grid}>
+      <PageTitle>Predict the next over</PageTitle>
       <div className="min-w-0 space-y-4 sm:space-y-6">
         <PredictionCard matchId={matchId} />
         <MyPredictions matchId={matchId} />
       </div>
-      <aside aria-label="Leaderboard" className="min-w-0">
+      <aside aria-label="Top fans" className="min-w-0">
         <Leaderboard matchId={matchId} limit={10} />
       </aside>
     </div>
@@ -75,10 +102,11 @@ export function LeaderboardView() {
   const matchId = useMatchId();
   return (
     <div className={grid}>
+      <PageTitle>Leaderboard</PageTitle>
       <div className="min-w-0">
         <Leaderboard matchId={matchId} />
       </div>
-      <aside aria-label="Predict" className="min-w-0">
+      <aside aria-label="Make a prediction" className="min-w-0">
         <PredictionCard matchId={matchId} />
       </aside>
     </div>
@@ -89,6 +117,7 @@ export function ChatView() {
   const matchId = useMatchId();
   return (
     <div className="mx-auto max-w-2xl">
+      <PageTitle>Fan chat</PageTitle>
       <ChatPanel matchId={matchId} />
     </div>
   );
@@ -98,12 +127,13 @@ export function AskView() {
   const matchId = useMatchId();
   return (
     <div className={grid}>
+      <PageTitle>Ask the match</PageTitle>
       <div className="min-w-0">
         <AskPanel matchId={matchId} />
       </div>
-      <aside aria-label="Innings summaries" className="min-w-0 space-y-4 sm:space-y-6">
+      <div className="min-w-0 space-y-4 sm:space-y-6">
         <InningsSummaries matchId={matchId} limit={4} />
-      </aside>
+      </div>
     </div>
   );
 }
@@ -111,11 +141,12 @@ export function AskView() {
 export function NotFound() {
   return (
     <div className="mx-auto max-w-md py-16 text-center">
+      <PageTitle>Page not found</PageTitle>
       <h1 className="text-2xl font-semibold text-ink">
         Not <span className="font-normal text-muted">found</span>
       </h1>
       <p className="mt-2 text-ink-2">That page doesn't exist.</p>
-      <a href="/match/demo" className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-5 text-sm font-medium text-white hover:bg-ink-2">
+      <a href="/match/demo" className={buttonClass('primary', 'md', 'mt-6')}>
         Go to the live match
       </a>
     </div>

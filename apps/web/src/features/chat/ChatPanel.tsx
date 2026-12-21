@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
-import { ArrowDown, MessagesSquare, Send } from 'lucide-react';
+import { ArrowDown, MessagesSquare, RefreshCw, Send } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { ChatMessage } from '@krikbuzz/shared';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -10,27 +10,34 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
 import { useChatHistory } from '../../hooks/queries';
 import { api, ApiError, errorMessage } from '../../lib/api';
-import { clockTime } from '../../lib/cricket';
+import { messageTime } from '../../lib/cricket';
 import { cn } from '../../lib/cn';
 import { useAuth } from '../../stores/auth';
 
 const MAX = 280;
 
+const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function ChatPanel({ matchId, className }: { matchId: string; className?: string }) {
   const { user } = useAuth();
+  const location = useLocation();
   const history = useChatHistory(matchId);
   const messages = history.data ?? [];
-  const listRef = useRef<HTMLOListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
-  const prevCount = useRef(0);
+  const prevLastId = useRef<string | null>(null);
 
   // Follow new messages only while the reader is at the bottom; otherwise offer a jump button.
   useLayoutEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    const added = messages.length - prevCount.current;
-    prevCount.current = messages.length;
+    // Compare the newest message id, not the length: the cache keeps the last 200, so the count stops growing.
+    const lastId = messages.at(-1)?.id ?? null;
+    if (lastId === prevLastId.current) return;
+    const prevIndex = prevLastId.current ? messages.findIndex((m) => m.id === prevLastId.current) : -1;
+    const added = prevIndex === -1 ? messages.length : messages.length - 1 - prevIndex;
+    prevLastId.current = lastId;
     if (added <= 0) return;
     const mine = messages.at(-1)?.user.id === user?.id;
     if (atBottom || mine) el.scrollTop = el.scrollHeight;
@@ -41,8 +48,9 @@ export function ChatPanel({ matchId, className }: { matchId: string; className?:
     const el = listRef.current;
     if (!el) return;
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    // React bails out of identical state, so this only re-renders when "at bottom" actually flips.
     setAtBottom(bottom);
-    if (bottom) setUnseen(0);
+    if (bottom && unseen) setUnseen(0);
   };
 
   return (
@@ -57,24 +65,39 @@ export function ChatPanel({ matchId, className }: { matchId: string; className?:
           </SkeletonGroup>
         ) : history.isError ? (
           <div className="p-4">
-            <Alert tone="danger">Couldn't load chat. {errorMessage(history.error)}</Alert>
+            <Alert tone="danger" action={<Button size="sm" variant="secondary" onClick={() => void history.refetch()}><RefreshCw aria-hidden className="size-4" />Retry</Button>}>
+              Couldn't load chat. {errorMessage(history.error)}
+            </Alert>
           </div>
         ) : messages.length === 0 ? (
           <EmptyState icon={MessagesSquare} title="No messages yet">
             Be the first to say something about the match.
           </EmptyState>
         ) : (
-          <ol ref={listRef} onScroll={onScroll} aria-label="Chat messages" className="h-full max-h-[min(60dvh,32rem)] min-h-48 space-y-3 overflow-y-auto overscroll-contain p-4">
-            {messages.map((m) => (
-              <Message key={m.id} m={m} mine={m.user.id === user?.id} />
-            ))}
-          </ol>
+          // A chat log: screen readers hear new messages; the scroller has its own tab stop (WCAG 2.1.1).
+          // The log role sits on the scroller; the <ol> inside keeps its list semantics.
+          <div
+            ref={listRef}
+            onScroll={onScroll}
+            role="log"
+            aria-label="Chat messages"
+            aria-live="polite"
+            aria-relevant="additions"
+            tabIndex={0}
+            className="h-full max-h-[min(60dvh,32rem)] min-h-48 overflow-y-auto overscroll-contain p-4 focus-visible:-outline-offset-2"
+          >
+            <ol className="space-y-3">
+              {messages.map((m) => (
+                <Message key={m.id} m={m} mine={m.user.id === user?.id} />
+              ))}
+            </ol>
+          </div>
         )}
         {unseen > 0 && (
           <button
             type="button"
             onClick={() => {
-              listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+              listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: reduceMotion() ? 'auto' : 'smooth' });
               setUnseen(0);
             }}
             className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-2xs font-medium text-white shadow-raised"
@@ -88,7 +111,7 @@ export function ChatPanel({ matchId, className }: { matchId: string; className?:
         <Composer matchId={matchId} />
       ) : (
         <p className="border-t border-line px-4 py-3 text-sm text-ink-2">
-          <Link to="/login" className="font-medium text-accent underline-offset-2 hover:underline">
+          <Link to="/login" state={{ from: location.pathname }} className="font-medium text-accent underline-offset-2 hover:underline">
             Sign in
           </Link>{' '}
           to join the chat.
@@ -102,8 +125,12 @@ function Message({ m, mine }: { m: ChatMessage; mine: boolean }) {
   return (
     <li className={cn('flex min-w-0 flex-col', mine ? 'items-end' : 'items-start')}>
       <p className="mb-0.5 flex max-w-full items-baseline gap-2 px-1 text-2xs text-muted">
-        <span className="truncate font-medium text-ink-2">{mine ? 'You' : m.user.name}</span>
-        <time dateTime={m.createdAt}>{clockTime(m.createdAt)}</time>
+        <span className="min-w-0 truncate font-medium text-ink-2" title={m.user.name}>
+          {mine ? 'You' : m.user.name}
+        </span>
+        <time dateTime={m.createdAt} className="shrink-0 whitespace-nowrap">
+          {messageTime(m.createdAt)}
+        </time>
       </p>
       <p className={cn('max-w-[85%] rounded-md px-3 py-2 text-[0.9375rem] [overflow-wrap:anywhere] whitespace-pre-wrap', mine ? 'rounded-br-sm bg-ink text-white' : 'rounded-bl-sm bg-subtle text-ink')}>{m.text}</p>
     </li>
@@ -116,7 +143,8 @@ function Composer({ matchId }: { matchId: string }) {
   const [now, setNow] = useState(Date.now());
   const send = useMutation({
     mutationFn: (t: string) => api<{ message: ChatMessage }>(`/matches/${encodeURIComponent(matchId)}/chat`, { method: 'POST', body: { text: t } }),
-    onSuccess: () => setText(''),
+    // Clear only what was sent: anything typed while the request was in flight is kept.
+    onSuccess: (_data, sent) => setText((t) => (t.trim() === sent ? '' : t)),
     onError: (err) => {
       if (err instanceof ApiError && err.status === 429) setWaitUntil(Date.now() + (err.retryAfterMs ?? 10_000));
     },
@@ -143,7 +171,8 @@ function Composer({ matchId }: { matchId: string }) {
       className="space-y-2 border-t border-line p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (trimmed && !wait) send.mutate(trimmed);
+        // One send at a time: a second Enter while the first is in flight must not post twice.
+        if (trimmed && !wait && !send.isPending) send.mutate(trimmed);
       }}
     >
       {send.isError && (
@@ -169,14 +198,15 @@ function Composer({ matchId }: { matchId: string }) {
             if (send.isError && !wait) send.reset();
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            // Enter that confirms an input-method candidate (Hindi, Japanese…) must not send.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               e.currentTarget.form?.requestSubmit();
             }
           }}
           placeholder="Say something about the match…"
           aria-describedby={`chat-${matchId}-count`}
-          className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-sm border border-line-strong bg-surface px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-muted focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none"
+          className="field-sizing-content max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-sm border border-line-input bg-surface px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-muted focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none"
         />
         <Button type="submit" aria-label="Send message" disabled={!trimmed || wait > 0} loading={send.isPending} className="w-11 px-0">
           {!send.isPending && <Send aria-hidden className="size-4" />}

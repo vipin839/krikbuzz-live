@@ -9,7 +9,7 @@ export function Wordmark() {
         <path d="M9 7c4 5 4 13 0 18M23 7c-4 5-4 13 0 18" fill="none" stroke="#F6F5F1" strokeWidth="2" strokeLinecap="round" strokeDasharray="2 2.5" />
       </svg>
       <span className="text-[1.0625rem] font-semibold tracking-[-0.02em] text-ink">
-        Krikbuzz<span className="font-normal text-muted"> Live</span>
+        Krikbuzz<span className="hidden font-normal text-muted sm:inline"> Live</span>
       </span>
     </Link>
   );

@@ -22,6 +22,9 @@ export function configureApi(opts: { getToken: () => string | null; onUnauthoriz
   onUnauthorized = opts.onUnauthorized;
 }
 
+/** Same origin by default; VITE_API_URL points the web app at an API on another host. */
+const API_BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '');
+
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' };
   if (init.body !== undefined) headers['content-type'] = 'application/json';
@@ -29,7 +32,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (token) headers.authorization = `Bearer ${token}`;
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(`${API_BASE}/api${path}`, {
       method: init.method ?? 'GET',
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),

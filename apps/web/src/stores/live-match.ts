@@ -22,7 +22,7 @@ export interface LiveState {
   loaded: boolean;
   error: string | null;
   lastEventAt: number | null;
-  /** the newest ball that arrived live (not from the initial snapshot), for subtle highlighting */
+  /** the newest ball that arrived live (not from a snapshot or a replay), for subtle highlighting */
   freshSeq: number | null;
 }
 
@@ -34,16 +34,26 @@ const SNAPSHOT_BALLS = 180;
 const PING_MS = 20_000;
 const SILENCE_MS = 45_000;
 
+const enc = encodeURIComponent;
+
 export class LiveMatch {
   private state: LiveState = { status: 'connecting', balls: [], lastSeq: 0, loaded: false, error: null, lastEventAt: null, freshSeq: null };
   private listeners = new Set<Listener>();
   private eventListeners = new Set<EventListener>();
+  private resyncListeners = new Set<() => void>();
   private ws: WebSocket | null = null;
   private attempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private snapshotTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private refs = 0;
   private closed = true;
+  /** bumps on every start/stop so async work from an earlier start cannot act on a later one */
+  private generation = 0;
+  /** balls received during a server replay, applied in one update when the replay completes */
+  private replayBuffer: Ball[] | null = null;
+  private connectedBefore = false;
+  private unfilledGaps = 0;
 
   constructor(readonly matchId: string) {}
 
@@ -57,6 +67,12 @@ export class LiveMatch {
   onEvent(l: EventListener): () => void {
     this.eventListeners.add(l);
     return () => this.eventListeners.delete(l);
+  }
+
+  /** Called after a reconnect has caught up: anything that is not a ball may have been missed. */
+  onResync(l: () => void): () => void {
+    this.resyncListeners.add(l);
+    return () => this.resyncListeners.delete(l);
   }
 
   private set(patch: Partial<LiveState>) {
@@ -74,52 +90,69 @@ export class LiveMatch {
   }
 
   private async start() {
+    const gen = ++this.generation;
     this.closed = false;
     window.addEventListener('online', this.handleOnline);
     window.addEventListener('offline', this.handleOffline);
-    await this.loadSnapshot();
-    this.connect();
+    // Returning to the match with balls already in memory: the server's replay (since=lastSeq) fills
+    // whatever was missed, in order — merging a fresh snapshot instead would leave a silent hole.
+    if (!this.state.loaded) await this.loadSnapshot(gen);
+    if (gen === this.generation) this.connect();
   }
 
   private stop() {
+    this.generation += 1;
     this.closed = true;
     window.removeEventListener('online', this.handleOnline);
     window.removeEventListener('offline', this.handleOffline);
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    if (this.snapshotTimer) clearTimeout(this.snapshotTimer);
     if (this.pingTimer) clearInterval(this.pingTimer);
-    this.ws?.close(1000);
+    this.reconnectTimer = null;
+    this.snapshotTimer = null;
+    this.pingTimer = null;
+    this.attempts = 0;
+    this.replayBuffer = null;
+    const ws = this.ws;
     this.ws = null;
+    ws?.close(1000);
   }
 
-  /** Recent history over REST, so the page has content before the socket opens. */
-  private async loadSnapshot() {
+  /** Recent history over REST, so the page has content before the socket opens. Retries on failure. */
+  private async loadSnapshot(gen: number, attempt = 0): Promise<void> {
     try {
-      const { match } = await api<{ match: { lastSeq: number } }>(`/matches/${encodeURIComponent(this.matchId)}`);
+      const { match } = await api<{ match: { lastSeq: number } }>(`/matches/${enc(this.matchId)}`);
       const since = Math.max(0, match.lastSeq - SNAPSHOT_BALLS);
-      const { balls } = await api<{ balls: Ball[] }>(`/matches/${encodeURIComponent(this.matchId)}/balls?since=${since}&limit=${SNAPSHOT_BALLS}`);
-      // Keep anything newer that the socket already delivered (reconnect after a truncated replay).
-      const merged = mergeBalls(balls, this.state.balls);
-      this.set({ balls: merged, lastSeq: merged.at(-1)?.seq ?? match.lastSeq, loaded: true, error: null });
+      const { balls } = await api<{ balls: Ball[] }>(`/matches/${enc(this.matchId)}/balls?since=${since}&limit=${SNAPSHOT_BALLS}`);
+      if (gen !== this.generation) return;
+      this.set({ balls: balls.slice(-MAX_BALLS), lastSeq: balls.at(-1)?.seq ?? match.lastSeq, loaded: true, error: null });
     } catch (err) {
-      this.set({ loaded: this.state.balls.length > 0, error: (err as Error).message || 'Could not load the match' });
+      if (gen !== this.generation) return;
+      this.set({ error: (err as Error).message || 'Could not load the match' });
+      const delay = Math.min(15_000, 1000 * 2 ** attempt);
+      this.snapshotTimer = setTimeout(() => {
+        this.snapshotTimer = null;
+        if (gen === this.generation && !this.state.loaded) void this.loadSnapshot(gen, attempt + 1);
+      }, delay);
     }
   }
 
   private connect() {
-    if (this.closed) return;
+    if (this.closed || (this.ws && this.ws.readyState <= WebSocket.OPEN)) return; // one socket per match
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.set({ status: 'offline' });
       return;
     }
-    this.set({ status: this.attempts === 0 && !this.state.loaded ? 'connecting' : this.attempts === 0 ? this.state.status : 'reconnecting' });
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const since = this.state.lastSeq > 0 || this.state.loaded ? `&since=${this.state.lastSeq}` : '';
-    const ws = new WebSocket(`${proto}://${location.host}/ws?matchId=${encodeURIComponent(this.matchId)}${since}`);
+    if (this.attempts > 0 || this.connectedBefore) this.set({ status: 'reconnecting' });
+    const base = apiSocketBase();
+    const since = this.state.loaded ? `&since=${this.state.lastSeq}` : '';
+    const ws = new WebSocket(`${base}/ws?matchId=${enc(this.matchId)}${since}`);
     this.ws = ws;
 
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.attempts = 0;
-      this.set({ status: 'live', error: null, lastEventAt: Date.now() });
+      this.set({ status: 'live', error: this.state.loaded ? null : this.state.error, lastEventAt: Date.now() });
       if (this.pingTimer) clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => {
         if (this.state.lastEventAt && Date.now() - this.state.lastEventAt > SILENCE_MS) {
@@ -130,6 +163,7 @@ export class LiveMatch {
       }, PING_MS);
     };
     ws.onmessage = (ev) => {
+      if (this.ws !== ws) return;
       let msg: ServerMessage;
       try {
         msg = JSON.parse(String(ev.data)) as ServerMessage;
@@ -142,7 +176,9 @@ export class LiveMatch {
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;
+      this.replayBuffer = null;
       if (this.pingTimer) clearInterval(this.pingTimer);
+      this.pingTimer = null;
       if (this.closed) return;
       this.scheduleReconnect();
     };
@@ -162,14 +198,29 @@ export class LiveMatch {
     const base = Math.min(15_000, 500 * 2 ** this.attempts);
     const delay = base / 2 + Math.random() * (base / 2);
     this.attempts += 1;
+    const gen = this.generation;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      this.connect();
+      if (gen === this.generation) this.connect();
     }, delay);
   }
 
-  private reconnectNow() {
-    this.ws?.close(4001, 'resync');
+  /** Manual retry from an error state: reload the snapshot and reconnect now. */
+  retry(): void {
+    this.attempts = 0;
+    const gen = this.generation;
+    void this.loadSnapshot(gen).then(() => {
+      if (gen === this.generation) this.connect();
+    });
+  }
+
+  private resync(reason: string) {
+    // Server history no longer matches ours (DB reset, pruned gap): start again from a snapshot.
+    console.warn(`[live] resync: ${reason}`);
+    const gen = this.generation;
+    this.set({ balls: [], lastSeq: 0, loaded: false, freshSeq: null });
+    this.ws?.close(4003, 'resync');
+    void this.loadSnapshot(gen);
   }
 
   private handleOnline = () => {
@@ -182,45 +233,107 @@ export class LiveMatch {
     this.ws?.close(4002, 'offline');
   };
 
+  private applyBalls(incoming: Ball[], live: boolean) {
+    let last = this.state.lastSeq;
+    const fresh: Ball[] = [];
+    for (const b of incoming) {
+      if (b.seq <= last && this.state.balls.length > 0) continue; // duplicate
+      if (last > 0 && b.seq > last + 1) {
+        // Gap: let the server replay from lastSeq. Twice in a row means it cannot be filled.
+        this.unfilledGaps += 1;
+        if (this.unfilledGaps > 2) this.resync('gap the server cannot fill');
+        else this.ws?.close(4001, 'gap');
+        break;
+      }
+      fresh.push(b);
+      last = b.seq;
+    }
+    if (fresh.length === 0) return;
+    this.unfilledGaps = 0;
+    const balls = [...this.state.balls, ...fresh];
+    this.set({
+      balls: balls.length > MAX_BALLS ? balls.slice(-MAX_BALLS) : balls,
+      lastSeq: last,
+      loaded: true,
+      freshSeq: live && fresh.length === 1 ? last : this.state.freshSeq,
+    });
+  }
+
   private handle(msg: ServerMessage) {
     switch (msg.type) {
-      case 'ball': {
-        const { type: _t, ...ball } = msg;
-        const last = this.state.lastSeq;
-        if (ball.seq <= last && this.state.balls.length > 0) return; // duplicate
-        if (last > 0 && ball.seq > last + 1) {
-          this.reconnectNow(); // gap: let the server replay from lastSeq
+      case 'hello':
+        if (msg.serverSeq < this.state.lastSeq) {
+          this.resync(`server seq ${msg.serverSeq} is behind ours (${this.state.lastSeq})`);
           return;
         }
-        const balls = [...this.state.balls, ball];
-        this.set({ balls: balls.length > MAX_BALLS ? balls.slice(-MAX_BALLS) : balls, lastSeq: ball.seq, loaded: true, freshSeq: ball.seq });
+        // A replay follows when we asked for history and the server has newer balls.
+        this.replayBuffer = msg.replayFrom !== null && msg.serverSeq > msg.replayFrom ? [] : null;
+        break;
+      case 'ball': {
+        const { type: _t, ...ball } = msg;
+        if (this.replayBuffer) this.replayBuffer.push(ball);
+        else this.applyBalls([ball], true);
+        break;
+      }
+      case 'replay_complete': {
+        const replayed = this.replayBuffer ?? [];
+        this.replayBuffer = null;
+        this.applyBalls(replayed, false); // one update for the whole replay; nothing flashes
+        if (this.connectedBefore) {
+          void this.refreshPendingCommentary();
+          this.resyncListeners.forEach((l) => l());
+        }
+        this.connectedBefore = true;
         break;
       }
       case 'commentary': {
+        const patch = { commentary: msg.commentary, commentarySource: msg.commentarySource, commentaryStatus: 'ready' as const };
+        if (this.replayBuffer) this.replayBuffer = this.replayBuffer.map((b) => (b.seq === msg.seq ? { ...b, ...patch } : b));
         const i = this.state.balls.findIndex((b) => b.seq === msg.seq);
         if (i === -1) break;
         const balls = this.state.balls.slice();
-        balls[i] = { ...balls[i]!, commentary: msg.commentary, commentarySource: msg.commentarySource, commentaryStatus: 'ready' };
+        balls[i] = { ...balls[i]!, ...patch };
         this.set({ balls });
         break;
       }
       case 'replay_truncated':
         // Too far behind for a replay: take a fresh snapshot instead.
-        this.set({ balls: [], lastSeq: 0 });
-        void this.loadSnapshot();
-        break;
+        this.resync('replay truncated by the server');
+        return;
       default:
         break;
     }
+    if (msg.type === 'hello' && !this.connectedBefore && msg.replayFrom === null) this.connectedBefore = true;
     this.eventListeners.forEach((l) => l(msg));
+  }
+
+  /** Commentary lines written while we were disconnected never reach us as events: fetch them. */
+  private async refreshPendingCommentary() {
+    const pending = this.state.balls.filter((b) => b.commentaryStatus === 'pending');
+    if (pending.length === 0) return;
+    try {
+      const from = pending[0]!.seq - 1;
+      const { balls } = await api<{ balls: Ball[] }>(`/matches/${enc(this.matchId)}/balls?since=${from}&limit=${this.state.lastSeq - from}`);
+      const bySeq = new Map(balls.map((b) => [b.seq, b]));
+      this.set({ balls: this.state.balls.map((b) => (b.commentaryStatus === 'pending' && bySeq.get(b.seq)?.commentary ? { ...b, ...pick(bySeq.get(b.seq)!) } : b)) });
+    } catch {
+      /* the next commentary event or reconnect will try again */
+    }
   }
 }
 
-function mergeBalls(a: Ball[], b: Ball[]): Ball[] {
-  const bySeq = new Map<number, Ball>();
-  for (const x of a) bySeq.set(x.seq, x);
-  for (const x of b) bySeq.set(x.seq, x);
-  return [...bySeq.values()].sort((x, y) => x.seq - y.seq).slice(-MAX_BALLS);
+function pick(b: Ball): Pick<Ball, 'commentary' | 'commentarySource' | 'commentaryStatus'> {
+  return { commentary: b.commentary, commentarySource: b.commentarySource, commentaryStatus: b.commentaryStatus };
+}
+
+/**
+ * Where the socket lives. Same origin by default; VITE_API_URL points the web app at an API on
+ * another host (e.g. a static frontend on one platform, the realtime server on another).
+ */
+export function apiSocketBase(): string {
+  const configured = import.meta.env.VITE_API_URL as string | undefined;
+  if (configured) return configured.replace(/^http/, 'ws').replace(/\/$/, '');
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
 }
 
 const registry = new Map<string, LiveMatch>();

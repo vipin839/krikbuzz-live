@@ -1,12 +1,14 @@
-import { CircleDot } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { CircleDot, RefreshCw } from 'lucide-react';
+import { memo, useMemo, useState } from 'react';
 import type { Ball } from '@krikbuzz/shared';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
 import { useLiveMatch } from '../../hooks/useLiveMatch';
-import { ballLabel, surname } from '../../lib/cricket';
+import { ballLabel } from '../../lib/cricket';
+import { liveMatch } from '../../stores/live-match';
+import { teamCode } from '../scoreboard/ScoreHero';
 import { cn } from '../../lib/cn';
 import { BallChip } from '../scoreboard/BallChip';
 
@@ -19,6 +21,7 @@ interface OverGroup {
   balls: Ball[]; // newest first
   complete: boolean;
   runs: number;
+  partial?: boolean;
 }
 
 /** Newest over first, newest ball first inside it. */
@@ -36,6 +39,9 @@ function groupByOver(balls: Ball[]): OverGroup[] {
     g.runs += b.runs;
   }
   for (const g of groups) g.complete = g.balls[0]!.ballInOver === 6 || g.balls[0]!.score.wickets >= 10;
+  // The oldest group may be cut by the page limit: if it does not start at its first delivery, its total is partial.
+  const oldest = groups.at(-1);
+  if (oldest && oldest.balls.at(-1)!.deliveryInOver !== 1) oldest.partial = true;
   return groups;
 }
 
@@ -63,7 +69,9 @@ export function BallFeed({ matchId }: { matchId: string }) {
   if (live.error && live.balls.length === 0) {
     return (
       <div className="p-4 sm:p-5">
-        <Alert tone="danger">Couldn't load the ball-by-ball feed. It will retry automatically when the connection returns.</Alert>
+        <Alert tone="danger" action={<Button size="sm" variant="secondary" onClick={() => liveMatch(matchId).retry()}><RefreshCw aria-hidden className="size-4" />Retry</Button>}>
+          Couldn't load the ball-by-ball feed.
+        </Alert>
       </div>
     );
   }
@@ -91,10 +99,13 @@ export function BallFeed({ matchId }: { matchId: string }) {
               )}
               <div className="flex items-baseline justify-between gap-3 px-4 pt-3 pb-1 sm:px-5">
                 <h3 className="text-sm font-semibold text-ink">
-                  Over {g.over} <span className="font-normal text-muted">{g.complete ? `· ${g.runs} run${g.runs === 1 ? '' : 's'}` : '· in progress'}</span>
+                  Over {g.over}{' '}
+                  <span className="font-normal text-muted">
+                    {g.partial ? '· earlier deliveries not shown' : g.complete ? `· ${g.runs} run${g.runs === 1 ? '' : 's'}` : '· in progress'}
+                  </span>
                 </h3>
                 <span className="tnum shrink-0 text-2xs text-muted">
-                  {surname(g.battingTeam)} {last.score.runs}/{last.score.wickets}
+                  <abbr title={g.battingTeam} className="no-underline">{teamCode(g.battingTeam)}</abbr> {last.score.runs}/{last.score.wickets}
                 </span>
               </div>
               <ol aria-label={`Over ${g.over} deliveries`}>
@@ -117,14 +128,15 @@ export function BallFeed({ matchId }: { matchId: string }) {
   );
 }
 
-function BallRow({ ball, fresh }: { ball: Ball; fresh: boolean }) {
+/** Memoised: a new ball re-renders only its own row; a ball object only changes when its commentary arrives. */
+const BallRow = memo(function BallRow({ ball, fresh }: { ball: Ball; fresh: boolean }) {
   const big = Boolean(ball.wicket) || ball.batterRuns >= 4;
   return (
     <li
       className={cn(
         'grid grid-cols-[2.75rem_auto_minmax(0,1fr)] items-start gap-x-3 px-4 py-2.5 sm:px-5',
-        fresh && 'animate-enter',
-        fresh && big && 'animate-flash',
+        // One animation property: boundaries and wickets get the flash (which includes the entrance).
+        fresh && (big ? 'animate-flash' : 'animate-enter'),
         ball.wicket && 'shadow-[inset_3px_0_0_var(--color-danger)]',
       )}
     >
@@ -153,4 +165,4 @@ function BallRow({ ball, fresh }: { ball: Ball; fresh: boolean }) {
       </div>
     </li>
   );
-}
+});

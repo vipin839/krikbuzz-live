@@ -82,7 +82,7 @@ export default function DesignSystem() {
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-ink-2">
           "A quiet scorebook": warm white, charcoal type, one muted emerald accent, colour only where it carries meaning. Everything below is rendered by the
-          same components the live app uses. Tokens live in <code className="rounded bg-subtle px-1">apps/web/src/styles/tokens.css</code>.
+          same components the live app uses. Tokens live in <code className="rounded bg-subtle px-1 [overflow-wrap:anywhere]">apps/web/src/styles/tokens.css</code>.
         </p>
       </header>
 
@@ -106,7 +106,7 @@ export default function DesignSystem() {
           <ul className="space-y-3">
             {TYPE.map(([name, cls, spec]) => (
               <li key={name} className="flex min-w-0 items-baseline justify-between gap-4 border-b border-line pb-2 last:border-0">
-                <span className={`min-w-0 truncate text-ink ${cls}`}>{name === 'Score' ? '187/4' : name}</span>
+                <span className={`min-w-0 truncate py-0.5 text-ink ${cls}`}>{name === 'Score' ? '187/4' : name}</span>
                 <span className="shrink-0 text-2xs text-muted">{spec}</span>
               </li>
             ))}

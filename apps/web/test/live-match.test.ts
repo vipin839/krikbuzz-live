@@ -77,15 +77,18 @@ describe('LiveMatch store', () => {
 
   it('on a seq gap it does not apply the ball and reconnects with since = last applied seq', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
-    const { m, ws, release } = await started();
-    ws.emit({ type: 'ball', ...ball(6) }); // 4 and 5 missing
-    expect(m.getState().lastSeq).toBe(3);
-    expect(m.getState().status).toBe('reconnecting');
-    await vi.runAllTimersAsync();
-    expect(FakeSocket.all).toHaveLength(2);
-    expect(FakeSocket.all[1]!.url).toContain('since=3');
-    vi.useRealTimers();
-    release();
+    try {
+      const { m, ws, release } = await started();
+      ws.emit({ type: 'ball', ...ball(6) }); // 4 and 5 missing
+      expect(m.getState().lastSeq).toBe(3);
+      expect(m.getState().status).toBe('reconnecting');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(FakeSocket.all).toHaveLength(2);
+      expect(FakeSocket.all[1]!.url).toContain('since=3');
+      release();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('attaches commentary to the right ball', async () => {
@@ -93,6 +96,62 @@ describe('LiveMatch store', () => {
     ws.emit({ type: 'commentary', matchId: 'demo', seq: 2, commentary: 'Lovely shot', commentarySource: 'ai' });
     const b = m.getState().balls.find((x) => x.seq === 2)!;
     expect(b).toMatchObject({ commentary: 'Lovely shot', commentaryStatus: 'ready', commentarySource: 'ai' });
+    release();
+  });
+});
+
+describe('LiveMatch lifecycle (QA regressions)', () => {
+  it('P1: leaving while a reconnect is pending and coming back still reconnects on the next drop', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      const { m, ws, release } = await started();
+      ws.close(); // drop -> reconnect timer pending
+      release(); // fan leaves the match pages
+      const again = m.acquire(); // and comes back
+      await vi.waitFor(() => expect(FakeSocket.all.length).toBeGreaterThanOrEqual(2));
+      const second = FakeSocket.all.at(-1)!;
+      second.open();
+      second.close(); // the next drop
+      await vi.advanceTimersByTimeAsync(16_000); // longer than the maximum back-off
+      expect(FakeSocket.all.length).toBeGreaterThanOrEqual(3); // it reconnected
+      again();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('P1: leaving and returning while the snapshot loads opens exactly one socket', async () => {
+    const m = new LiveMatch('demo');
+    const r1 = m.acquire();
+    r1(); // leave before the snapshot resolves
+    const r2 = m.acquire();
+    await vi.waitFor(() => expect(FakeSocket.all.length).toBeGreaterThanOrEqual(1));
+    await new Promise((r) => setTimeout(r, 50));
+    const open = FakeSocket.all.filter((s) => s.readyState !== 3);
+    expect(open).toHaveLength(1);
+    r2();
+  });
+
+  it('applies a server replay in one update and does not mark replayed balls as fresh', async () => {
+    const { m, ws, release } = await started();
+    let updates = 0;
+    const off = m.subscribe(() => updates++);
+    ws.emit({ type: 'hello', matchId: 'demo', serverSeq: 6, replayFrom: 3, instanceId: 'x' });
+    for (const s of [4, 5, 6]) ws.emit({ type: 'ball', ...ball(s) });
+    expect(m.getState().lastSeq).toBe(3); // buffered, not yet applied
+    ws.emit({ type: 'replay_complete', matchId: 'demo', lastSeq: 6, replayed: 3 });
+    expect(m.getState().balls.map((b) => b.seq)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(updates).toBe(1);
+    expect(m.getState().freshSeq).toBeNull();
+    off();
+    release();
+  });
+
+  it('resyncs from a snapshot when the server seq goes backwards (database reset)', async () => {
+    const { m, ws, release } = await started();
+    ws.emit({ type: 'hello', matchId: 'demo', serverSeq: 1, replayFrom: 1, instanceId: 'x' });
+    await vi.waitFor(() => expect(m.getState().loaded).toBe(true));
+    expect(m.getState().balls.map((b) => b.seq)).toEqual([1, 2, 3]); // reloaded snapshot
     release();
   });
 });
@@ -105,6 +164,10 @@ describe('predictionWindowFor', () => {
   });
   it('after the last over of the first innings it is innings 2 over 1', () => {
     expect(predictionWindowFor(ball(130, 20, 6), match)).toMatchObject({ innings: 2, over: 1 });
+  });
+  it('after the chase ends the next game opens at innings 1 over 1', () => {
+    const end = { ...ball(250, 15, 2), innings: 2, score: { runs: 150, wickets: 4, legalBalls: 86, overs: '14.2', runRate: 10, target: 150 } };
+    expect(predictionWindowFor(end, match)).toMatchObject({ cycle: 2, innings: 1, over: 1 });
   });
   it('uses the server window when the summary is newer than the last ball', () => {
     expect(predictionWindowFor(ball(5, 3, 2), { ...match, lastSeq: 9 } as MatchSummary)).toMatchObject({ over: 1 });

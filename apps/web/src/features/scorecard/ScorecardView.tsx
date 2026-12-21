@@ -73,18 +73,18 @@ function InningsCard({ inn }: { inn: InningsScorecard }) {
   return (
     <div className="mt-3 space-y-5">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[19rem] border-collapse text-sm">
+        <table className="w-full table-fixed border-collapse text-sm">
           <caption className="px-4 pb-2 text-left text-sm font-semibold text-ink sm:px-5">
             {inn.battingTeam} <span className="font-normal text-muted">batting · {inn.status === 'completed' ? 'innings complete' : 'in progress'}</span>
           </caption>
           <thead className="border-y border-line bg-subtle/60">
             <tr>
               <th scope="col" className={th}>Batter</th>
-              <th scope="col" className={th}>R</th>
-              <th scope="col" className={th}>B</th>
-              <th scope="col" className={`${th} hidden sm:table-cell`}>4s</th>
-              <th scope="col" className={`${th} hidden sm:table-cell`}>6s</th>
-              <th scope="col" className={`${th} hidden sm:table-cell`}>SR</th>
+              <th scope="col" className={`${th} w-11`}>R</th>
+              <th scope="col" className={`${th} w-11`}>B</th>
+              <th scope="col" className={`${th} hidden w-11 sm:table-cell`}>4s</th>
+              <th scope="col" className={`${th} hidden w-11 sm:table-cell`}>6s</th>
+              <th scope="col" className={`${th} hidden w-16 sm:table-cell`}>SR</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -144,18 +144,18 @@ function InningsCard({ inn }: { inn: InningsScorecard }) {
       )}
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[19rem] border-collapse text-sm">
+        <table className="w-full table-fixed border-collapse text-sm">
           <caption className="px-4 pb-2 text-left text-sm font-semibold text-ink sm:px-5">
             {inn.bowlingTeam} <span className="font-normal text-muted">bowling</span>
           </caption>
           <thead className="border-y border-line bg-subtle/60">
             <tr>
               <th scope="col" className={th}>Bowler</th>
-              <th scope="col" className={th}>O</th>
-              <th scope="col" className={th}>R</th>
-              <th scope="col" className={th}>W</th>
-              <th scope="col" className={`${th} hidden sm:table-cell`}>Econ</th>
-              <th scope="col" className={`${th} hidden sm:table-cell`}>Wd/Nb</th>
+              <th scope="col" className={`${th} w-12`}>O</th>
+              <th scope="col" className={`${th} w-11`}>R</th>
+              <th scope="col" className={`${th} w-11`}>W</th>
+              <th scope="col" className={`${th} hidden w-16 sm:table-cell`}>Econ</th>
+              <th scope="col" className={`${th} hidden w-16 sm:table-cell`}>Wd/Nb</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">

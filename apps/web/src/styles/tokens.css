@@ -8,6 +8,8 @@
   --color-subtle: #f0efea;
   --color-line: #e5e3dc;
   --color-line-strong: #d3d0c6;
+  /* form-control borders: 3.5:1 on white (WCAG 1.4.11 non-text contrast) */
+  --color-line-input: #858a86;
   --color-ink: #1b1f1d;
   --color-ink-2: #4a514d;
   --color-muted: #6a716d;
@@ -46,7 +48,6 @@
   --animate-enter: enter var(--duration-slow) var(--ease-out-soft) both;
   --animate-flash: flash 1200ms var(--ease-out-soft) both;
   --animate-shimmer: shimmer 1.4s ease-in-out infinite;
-  --animate-live: live 2s ease-in-out infinite;
 
   @keyframes enter {
     from {
@@ -60,7 +61,13 @@
   }
   @keyframes flash {
     from {
+      opacity: 0;
+      transform: translateY(4px);
       background-color: var(--color-accent-soft);
+    }
+    30% {
+      opacity: 1;
+      transform: none;
     }
     to {
       background-color: transparent;
@@ -73,15 +80,6 @@
     }
     50% {
       opacity: 0.55;
-    }
-  }
-  @keyframes live {
-    0%,
-    100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.35;
     }
   }
 }

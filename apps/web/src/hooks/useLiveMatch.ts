@@ -16,10 +16,27 @@ export function useLiveConnection(matchId: string): void {
   useEffect(() => {
     const store = liveMatch(matchId);
     const release = store.acquire();
+    // Collapse scorecard refreshes: a burst of balls (catch-up) costs one request, not one per ball.
+    let scoreTimer: ReturnType<typeof setTimeout> | null = null;
+    const refreshScorecard = () => {
+      if (scoreTimer) return;
+      scoreTimer = setTimeout(() => {
+        scoreTimer = null;
+        void qc.invalidateQueries({ queryKey: keys.scorecard(matchId) });
+      }, 400);
+    };
+    // After a reconnect, anything that is not a ball may have been missed while offline.
+    const offResync = store.onResync(() => {
+      for (const key of [keys.match(matchId), keys.chat(matchId), keys.myPredictions(matchId), keys.leaderboard(matchId), keys.summaries(matchId)]) {
+        void qc.invalidateQueries({ queryKey: key });
+      }
+      refreshScorecard();
+    });
     const off = store.onEvent((msg: ServerMessage) => {
       switch (msg.type) {
         case 'ball':
-          void qc.invalidateQueries({ queryKey: keys.scorecard(matchId) });
+        case 'replay_complete':
+          refreshScorecard();
           break;
         case 'chat':
           qc.setQueryData<ChatMessage[]>(keys.chat(matchId), (old) =>
@@ -39,16 +56,14 @@ export function useLiveConnection(matchId: string): void {
         case 'innings_summary':
           void qc.invalidateQueries({ queryKey: keys.summaries(matchId) });
           break;
-        case 'hello':
-          // After a reconnect the snapshot may be stale (new innings, new game).
-          void qc.invalidateQueries({ queryKey: keys.match(matchId) });
-          break;
         default:
           break;
       }
     });
     return () => {
       off();
+      offResync();
+      if (scoreTimer) clearTimeout(scoreTimer);
       release();
     };
   }, [matchId, qc]);

@@ -22,8 +22,8 @@ export function InningsSummaries({ matchId, limit = 2 }: { matchId: string; limi
             </h3>
             <p className="mt-1 text-sm text-ink-2">{s.summary}</p>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-2 marker:text-accent">
-              {s.highlights.map((h) => (
-                <li key={h}>{h}</li>
+              {s.highlights.map((h, i) => (
+                <li key={`${i}-${h}`}>{h}</li>
               ))}
             </ul>
           </article>

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
-import { ErrorBoundary } from './app/ErrorBoundary';
+import { ErrorBoundary, RouteError } from './app/ErrorBoundary';
 import { AppShell } from './components/layout/AppShell';
 import { AuthPage } from './features/auth/AuthPage';
 import { MatchLayout } from './routes/MatchLayout';
@@ -20,6 +20,7 @@ const queryClient = new QueryClient({
 const router = createBrowserRouter([
   {
     element: <AppShell />,
+    errorElement: <RouteError />,
     children: [
       { index: true, element: <Navigate to="/match/demo" replace /> },
       {

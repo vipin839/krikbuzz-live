@@ -3,6 +3,9 @@
 
 @layer base {
   html {
+    /* keep focused/scrolled-to elements clear of the sticky header and the phone tab bar (WCAG 2.4.11) */
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: 1rem;
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
@@ -18,6 +21,11 @@
   .tnum {
     font-variant-numeric: tabular-nums;
     font-feature-settings: 'tnum' 1, 'cv11' 1;
+  }
+  @media (width < 64rem) {
+    html {
+      scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+    }
   }
   :focus-visible {
     outline: 2px solid var(--color-accent);

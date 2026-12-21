@@ -35,7 +35,7 @@ export function useScorecard(id: string) {
 export function useLeaderboard(id: string) {
   const { token } = useAuth();
   return useQuery({
-    queryKey: [...keys.leaderboard(id), token ? 'auth' : 'anon'],
+    queryKey: [...keys.leaderboard(id), token ?? 'anon'],
     queryFn: ({ signal }) => api<{ leaderboard: LeaderboardEntry[]; me: LeaderboardEntry | null }>(`/matches/${enc(id)}/leaderboard`, { signal }),
     staleTime: 30_000,
   });

@@ -13,7 +13,7 @@ export default defineConfig({
       '/ws': { target: api.replace(/^http/, 'ws'), ws: true },
     },
   },
-  build: { sourcemap: true, target: 'es2022' },
+  build: { sourcemap: 'hidden', target: 'es2022' },
   test: {
     environment: 'jsdom',
     include: ['test/**/*.test.{ts,tsx}'],

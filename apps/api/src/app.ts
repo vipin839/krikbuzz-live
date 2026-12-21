@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import compression from 'compression';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { z } from 'zod';
@@ -91,6 +92,8 @@ export function buildApp(ctx: Context): express.Express {
     }
     next();
   });
+  // gzip/brotli for JSON and the SPA's assets (the 446 KB bundle is ~138 KB compressed).
+  app.use(compression());
   app.use(express.json({ limit: '16kb' }));
 
   const api = express.Router();
@@ -239,6 +242,10 @@ export function buildApp(ctx: Context): express.Express {
   // ---- Web client (same origin) ----
   const webDir = env.WEB_DIST_DIR ?? path.resolve(process.cwd(), '../web/dist');
   if (fs.existsSync(path.join(webDir, 'index.html'))) {
+    // Source maps stay private (built as 'hidden' for local debugging only).
+    app.get(/\.map$/, (_req, res) => {
+      res.sendStatus(404);
+    });
     app.use(express.static(webDir, { index: false, maxAge: '1h', setHeaders: (res, p) => {
       if (p.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     } }));
