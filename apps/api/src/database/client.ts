@@ -8,12 +8,15 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type DbOrTx = Db | Tx;
 
 export interface Database {
+  /** queries and transactions (may go through a transaction-mode pooler) */
   pool: pg.Pool;
+  /** session-level work: migrations, LISTEN/NOTIFY (direct connection) */
+  sessionPool: pg.Pool;
   db: Db;
   close(): Promise<void>;
 }
 
-export function createDatabase(opts: { url: string; ssl: boolean; max: number }): Database {
+export function createDatabase(opts: { url: string; sessionUrl?: string; ssl: boolean; max: number }): Database {
   const pool = new pg.Pool({
     connectionString: opts.url,
     max: opts.max,
@@ -26,5 +29,25 @@ export function createDatabase(opts: { url: string; ssl: boolean; max: number })
   // An idle client erroring (e.g. the DB restarted) must not crash the process.
   pool.on('error', () => {});
   const db = drizzle(pool, { schema });
-  return { pool, db, close: () => pool.end() };
+  // Separate small pool on the direct URL; the same pool when no separate URL is configured.
+  const sessionPool =
+    opts.sessionUrl && opts.sessionUrl !== opts.url
+      ? new pg.Pool({
+          connectionString: opts.sessionUrl,
+          max: 3,
+          ssl: opts.ssl ? { rejectUnauthorized: false } : undefined,
+          idleTimeoutMillis: 30_000,
+          connectionTimeoutMillis: 10_000,
+        })
+      : pool;
+  if (sessionPool !== pool) sessionPool.on('error', () => {});
+  return {
+    pool,
+    sessionPool,
+    db,
+    close: async () => {
+      if (sessionPool !== pool) await sessionPool.end();
+      await pool.end();
+    },
+  };
 }

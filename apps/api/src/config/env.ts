@@ -15,6 +15,10 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  /** Direct (non-pooled) connection for session-level work: migrations, the leader advisory lock and
+   *  LISTEN/NOTIFY. Required when DATABASE_URL goes through PgBouncer in transaction mode (Neon's
+   *  "-pooler" host). Defaults to DATABASE_URL. */
+  DATABASE_URL_UNPOOLED: z.string().optional(),
   DATABASE_SSL: bool.default(false),
   DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
   /** Optional. When set, events fan out across instances through Redis pub/sub (G1). */

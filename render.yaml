@@ -16,7 +16,9 @@ services:
       - key: TRUST_PROXY_HOPS
         value: "1" # Render's proxy sits in front: trust exactly one hop for client IPs
       - key: DATABASE_URL
-        sync: false # Neon/Supabase connection string
+        sync: false # Neon POOLED string (host contains "-pooler"): queries and transactions
+      - key: DATABASE_URL_UNPOOLED
+        sync: false # Neon DIRECT string (same host without "-pooler"): migrations, leader lock, LISTEN/NOTIFY
       - key: DATABASE_SSL
         value: "true"
       - key: JWT_SECRET

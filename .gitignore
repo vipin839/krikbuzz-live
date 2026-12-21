@@ -166,3 +166,4 @@ dist/
 test-results/
 reports/*.tmp
 dump.rdb
+.neon

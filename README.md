@@ -5,7 +5,7 @@ predictions with a leaderboard, moderated fan chat and "Ask the match" — drive
 (`demo`) that bowls a ball every 2.5 seconds, forever.
 
 > Built solo for India AI Open 2026, Round 2 (Full Stack Developer · Build).
-> **Live link:** _added after deployment_ · Deployment guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+> **Live link:** https://krikbuzz-live-api-u5wb.onrender.com (Render, Singapore) · Deployment guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 
 ![Match centre](docs/screenshots/match-centre-desktop.png)
 
@@ -28,7 +28,7 @@ Or sign up — public signup always creates a fan.
 | M7 Product quality | ✅ | responsive 400/400 cells, axe 0 violations, Lighthouse 95 mobile / 100 desktop, loading/empty/error states |
 | G1 Redis 2-instance fan-out | ✅ (local) | 2 instances + Redis, 50 clients on the follower; leader failover without a seq gap |
 | G2 AI innings summary | ✅ | 3 highlights + summary per innings, validated against stored facts, deterministic fallback |
-| Live deployment | ⏳ | Vercel (web) + Render (API) — see docs/DEPLOYMENT.md |
+| Live deployment | ✅ | Render + Neon; 50 clients on the live link: p95 191 ms, 10 reconnects gap-free ([report](docs/reports/ws-loadtest-live.md)) |
 
 ## Stack
 TypeScript monorepo (pnpm): **Express 5 + native `ws` + PostgreSQL (Drizzle)** on the server, **React + Vite +

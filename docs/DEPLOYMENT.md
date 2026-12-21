@@ -19,7 +19,13 @@ Everything below happens in your accounts; the repository already contains `Dock
 ## 1. Database (≈ 5 min)
 1. Create a free Postgres project in **Neon** (neon.tech) or **Supabase** (supabase.com). Pick the **Singapore**
    region (same as Render below).
-2. Copy the connection string (`postgres://…`, with `sslmode=require` for Neon).
+2. Copy **two** connection strings from Neon's **Connect** dialog:
+   - **pooled** (toggle "Connection pooling" on; host contains `-pooler`) → `DATABASE_URL`
+   - **direct** (pooling off; same host without `-pooler`) → `DATABASE_URL_UNPOOLED`
+
+   The app needs the direct one for migrations, the simulator's leader lock and LISTEN/NOTIFY: Neon's pooler is
+   PgBouncer in transaction mode, which supports none of them. Remove `&channel_binding=require` from both
+   strings; `sslmode=require` is enough.
    - Before relying on it until 31 Jan, check the provider's current free-tier limits. The simulator writes every
      2.5 s, so the database never idles. A plan that counts compute hours can run out; `BALL_RETENTION_HOURS=24`
      keeps storage small.
@@ -31,7 +37,8 @@ Everything below happens in your accounts; the repository already contains `Dock
 2. Fill in the values marked "sync: false":
    | Key | Value |
    |---|---|
-   | `DATABASE_URL` | the connection string from step 1 |
+   | `DATABASE_URL` | the pooled string from step 1 |
+   | `DATABASE_URL_UNPOOLED` | the direct string from step 1 |
    | `AI_API_KEY` | your Gemini key (https://aistudio.google.com/apikey) |
    | `ADMIN_PASSWORD` | `KrikbuzzAdmin#2026` (or your own; it is the published test login) |
    | `DEMO_FAN_PASSWORD` | `KrikbuzzFan#2026` |
