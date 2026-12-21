@@ -38,6 +38,7 @@ function StatusChip({ status, stale }: { status: ConnectionStatus; stale: boolea
         <LiveDot /> LIVE
       </Chip>
     );
+  if (status === 'connecting') return <Chip>CONNECTING</Chip>;
   if (status === 'offline')
     return (
       <Chip tone="danger">
@@ -120,7 +121,8 @@ export function ScoreHero({ matchId, compact = false }: { matchId: string; compa
     return <HeroSkeleton />;
   }
 
-  const disconnected = live.status !== 'live' || d.stale;
+  // First connection is not a "lost" connection: the banner is for reconnecting, offline or silent sockets.
+  const disconnected = live.status === 'reconnecting' || live.status === 'offline' || (live.status === 'live' && d.stale);
   return (
     <div className="space-y-3">
       {compact && <CompactScore d={d} />}

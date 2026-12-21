@@ -10,6 +10,7 @@ import { MyPredictions, PredictionCard } from '../features/predictions/Predictio
 import { ScorecardView } from '../features/scorecard/ScorecardView';
 import { InningsSummaries } from '../features/summaries/InningsSummaries';
 import { cn } from '../lib/cn';
+import { useLiveMatch } from '../hooks/useLiveMatch';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useMatchId } from './MatchLayout';
 
@@ -24,6 +25,7 @@ export function LiveView() {
   const matchId = useMatchId();
   // The rail is only part of the layout from lg; below that it is not mounted at all.
   const wide = useMediaQuery('(min-width: 64rem)');
+  const feedLoaded = useLiveMatch(matchId).loaded;
   // The open tab lives in the URL so reload and Back keep it.
   const [params, setParams] = useSearchParams();
   const tab = params.get('view') === 'scorecard' ? 'scorecard' : 'feed';
@@ -70,7 +72,8 @@ export function LiveView() {
             </Tabs.Content>
           </Tabs.Root>
         </Card>
-        <InningsSummaries matchId={matchId} />
+        {/* Only once the feed has loaded: otherwise it renders under the skeleton and is pushed down (layout shift). */}
+        {feedLoaded && <InningsSummaries matchId={matchId} />}
       </div>
       {wide && (
         <aside aria-label="Predictions and chat" className="min-w-0 space-y-4 sm:space-y-6">
