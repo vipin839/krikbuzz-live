@@ -165,3 +165,4 @@ dist/
 .DS_Store
 test-results/
 reports/*.tmp
+dump.rdb
