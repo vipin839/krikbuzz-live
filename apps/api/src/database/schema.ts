@@ -177,6 +177,8 @@ export const balls = pgTable(
     uniqueIndex('balls_match_seq_uq').on(t.matchId, t.seq),
     index('balls_innings_idx').on(t.inningsId, t.seq),
     index('balls_cycle_idx').on(t.cycleId),
+    // "Ask the match" reads the latest balls of the current innings
+    index('balls_match_cycle_innings_seq_idx').on(t.matchId, t.cycleNumber, t.inningsNumber, t.seq),
     check('balls_runs_ck', sql`${t.totalRuns} = ${t.batterRuns} + ${t.extraRuns} and ${t.batterRuns} >= 0 and ${t.extraRuns} >= 0`),
     check('balls_ball_in_over_ck', sql`${t.ballInOver} between 0 and 6`),
     check('balls_extra_type_ck', sql`${t.extraType} is null or ${t.extraType} in ('wide','no_ball','bye','leg_bye')`),

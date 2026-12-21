@@ -18,15 +18,18 @@ export function toPublicUser(u: UserRow): PublicUser {
   return { id: u.id, name: u.name, email: u.email, role: u.role, createdAt: u.createdAt.toISOString() };
 }
 
-// A real hash of a random string, compared against when the email is unknown so that
-// "no such user" and "wrong password" take the same time.
-const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-krikbuzz', 10);
 
 export class AuthService {
+  /** Hash compared against when the email is unknown, at the same cost as real hashes, so
+   *  "no such user" and "wrong password" take the same time. */
+  private readonly dummyHash: string;
+
   constructor(
     private db: Db,
     private opts: { jwtSecret: string; jwtExpiresIn: string; bcryptRounds: number },
-  ) {}
+  ) {
+    this.dummyHash = bcrypt.hashSync('not-a-real-password-krikbuzz', opts.bcryptRounds);
+  }
 
   sign(u: UserRow): string {
     const claims: TokenClaims = { sub: u.id, role: u.role, name: u.name };
@@ -59,7 +62,7 @@ export class AuthService {
 
   async login(input: { email: string; password: string }): Promise<AuthResponse> {
     const [u] = await this.db.select().from(users).where(eq(users.email, input.email.toLowerCase()));
-    const ok = await bcrypt.compare(input.password, u?.passwordHash ?? DUMMY_HASH);
+    const ok = await bcrypt.compare(input.password, u?.passwordHash ?? this.dummyHash);
     if (!u || !ok) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
     return { token: this.sign(u), user: toPublicUser(u) };
   }

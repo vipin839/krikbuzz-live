@@ -19,20 +19,26 @@ const signupSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(40),
 });
 const loginSchema = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(128) });
+const MAX_SEQ = 2_147_483_647; // balls.seq is a Postgres integer
+/** Every ball after `since` (the contract). `limit` is an optional page size; without it the whole
+ *  retained history after `since` is returned, bounded by a safety ceiling. */
+const BALLS_CEILING = 50_000;
 const ballsQuery = z.object({
-  since: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(5000).default(1000),
+  since: z.coerce.number().int().min(0).max(MAX_SEQ).default(0),
+  limit: z.coerce.number().int().min(1).max(BALLS_CEILING).default(BALLS_CEILING),
 });
+/** JSON numbers, or digit strings (lenient for clients), but never booleans/arrays that z.coerce would accept. */
+const intField = z.union([z.number().int(), z.string().regex(/^\d+$/).transform(Number)]);
 const predictionSchema = z.object({
-  innings: z.coerce.number().int().min(1).max(2),
-  over: z.coerce.number().int().min(1),
+  innings: intField.pipe(z.number().min(1).max(2)),
+  over: intField.pipe(z.number().min(1)),
   bucket: z.enum(BUCKETS),
 });
 const chatSchema = z.object({ text: z.string().max(2000) });
 const askSchema = z.object({ question: z.string().trim().min(2, 'Ask a question').max(300) });
 const simulateSchema = z.object({
   outcome: z.enum(['dot', '1', '2', '3', '4', '6', 'wicket', 'wide', 'no_ball', 'bye', 'leg_bye']).optional(),
-  count: z.coerce.number().int().min(1).max(12).default(1),
+  count: intField.pipe(z.number().min(1).max(12)).default(1),
 });
 
 function clientIp(req: Request): string {
@@ -48,7 +54,9 @@ export function buildApp(ctx: Context): express.Express {
   const { env, guards } = ctx;
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // Only trust X-Forwarded-For when there really is a proxy in front (TRUST_PROXY_HOPS), otherwise a
+  // client could forge it to dodge the per-IP rate limits.
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -61,8 +69,12 @@ export function buildApp(ctx: Context): express.Express {
           connectSrc: ["'self'", 'ws:', 'wss:'],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
+          // Upgrading same-origin requests to https breaks the page whenever it is served over plain
+          // http by IP; production TLS is handled by the platform and by HSTS below.
+          upgradeInsecureRequests: null,
         },
       },
+      hsts: env.NODE_ENV === 'production',
       crossOriginEmbedderPolicy: false,
     }),
   );
@@ -87,7 +99,8 @@ export function buildApp(ctx: Context): express.Express {
     res.json({ status: 'ok' });
   });
 
-  api.get('/status', async (_req, res) => {
+  // Operational detail (instance ids, leader, socket stats) is for admins only.
+  api.get('/status', guards.requireAuth, guards.requireRole('admin'), async (_req, res) => {
     const m = await ctx.matches.get('demo').catch(() => null);
     res.json({
       instanceId: ctx.instanceId,
@@ -101,7 +114,9 @@ export function buildApp(ctx: Context): express.Express {
   });
 
   api.get('/ai/status', (_req, res) => {
-    res.json(ctx.ai.status());
+    // Public: only what the UI needs to label answers honestly; errors and timings stay internal.
+    const s = ctx.ai.status();
+    res.json({ state: s.state, provider: s.provider.split(':')[0] });
   });
 
   // ---- Auth ----
@@ -113,6 +128,7 @@ export function buildApp(ctx: Context): express.Express {
 
   api.post('/auth/login', async (req, res) => {
     const body = parse(loginSchema, req.body);
+    await limit(ctx.limiters.loginIp, clientIp(req), 'Too many login attempts from this network, wait a minute');
     await limit(ctx.limiters.login, `${clientIp(req)}:${body.email.toLowerCase()}`, 'Too many login attempts, wait a minute');
     res.json(await ctx.auth.login(body));
   });
@@ -168,10 +184,7 @@ export function buildApp(ctx: Context): express.Express {
     await ctx.matches.getRow(id);
     const leaderboard = await ctx.predictions.leaderboard(id, 50);
     let me = req.user ? (leaderboard.find((e) => e.userId === req.user!.id) ?? null) : null;
-    if (req.user && !me) {
-      const all = await ctx.predictions.leaderboard(id, 100_000);
-      me = all.find((e) => e.userId === req.user!.id) ?? null;
-    }
+    if (req.user && !me) me = await ctx.predictions.rankOf(id, req.user.id);
     res.json({ leaderboard, me });
   });
 
@@ -188,6 +201,7 @@ export function buildApp(ctx: Context): express.Express {
 
   api.get('/matches/:id/chat', async (req, res) => {
     const id = parse(matchIdParam, req.params.id);
+    await ctx.matches.getRow(id);
     res.json({ messages: await ctx.chat.recent(id, 50) });
   });
 

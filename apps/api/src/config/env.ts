@@ -31,6 +31,9 @@ const schema = z.object({
   DEMO_FAN_PASSWORD: z.string().min(8).optional(),
 
   CORS_ORIGINS: z.string().default(''),
+  /** Number of reverse proxies in front of the app (Render/Fly: 1). 0 = clients connect directly,
+   *  so X-Forwarded-For is ignored and cannot be spoofed to dodge per-IP limits. */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   WEB_DIST_DIR: z.string().optional(),
   MIGRATIONS_DIR: z.string().optional(),
   RUN_MIGRATIONS: bool.default(true),
@@ -38,11 +41,12 @@ const schema = z.object({
   SIMULATOR_ENABLED: bool.default(true),
   BALL_INTERVAL_MS: z.coerce.number().int().min(50).max(3000).default(2500),
   MATCH_OVERS: z.coerce.number().int().min(1).max(50).default(20),
-  /** Delete balls of completed cycles older than this many days. 0 disables pruning. */
-  BALL_RETENTION_DAYS: z.coerce.number().min(0).default(0),
+  /** Delete balls of games that finished more than this many hours ago (bounds replay size). 0 = keep all. */
+  BALL_RETENTION_HOURS: z.coerce.number().min(0).default(0),
 
   WS_HEARTBEAT_MS: z.coerce.number().int().min(1000).default(25000),
-  WS_MAX_REPLAY: z.coerce.number().int().min(1).default(2000),
+  /** Safety ceiling for one WebSocket replay; far above a retained history so "every missed ball" holds. */
+  WS_MAX_REPLAY: z.coerce.number().int().min(1).default(50_000),
   WS_MAX_BUFFERED_BYTES: z.coerce.number().int().min(16_384).default(2 * 1024 * 1024),
   WS_MAX_CONNECTIONS: z.coerce.number().int().min(1).default(20000),
   WS_MAX_CONNECTIONS_PER_IP: z.coerce.number().int().min(1).default(1000),
@@ -59,7 +63,7 @@ const schema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().min(500).default(6000),
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
   /** Client-side request budget so the free tier of the provider is never exceeded. */
-  AI_MAX_RPM: z.coerce.number().int().min(1).default(25),
+  AI_MAX_RPM: z.coerce.number().int().min(1).default(12),
   /** Generate AI commentary only while at least one fan is connected (saves quota). */
   AI_COMMENTARY_ONLY_WITH_VIEWERS: bool.default(true),
 });

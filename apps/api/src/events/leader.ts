@@ -54,6 +54,12 @@ export class LeaderLock {
       }
     } catch (err) {
       this.log.warn({ err: (err as Error).message }, 'leader election attempt failed');
+      // If startup work failed after we took the lock, give leadership up completely (stop anything
+      // half-started, release the lock with the connection) so this or another instance retries.
+      if (this.leader) {
+        this.leader = false;
+        await Promise.resolve(this.onLost()).catch(() => {});
+      }
       await this.dropClient();
     }
     this.schedule();

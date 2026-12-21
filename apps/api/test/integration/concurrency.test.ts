@@ -134,8 +134,16 @@ describe('race conditions', () => {
 
 describe('full match cycle', () => {
   it('plays two innings, completes the cycle, stores summaries and starts the next cycle', async () => {
-    const startCycle = (await h.ctx.matches.get('demo')).cycle;
+    // Earlier tests bowled through the raw simulator (no pipeline, so no summaries): finish that game
+    // first, then play one complete game through the pipeline from its first ball.
     let guard = 0;
+    const partial = (await h.ctx.matches.get('demo')).cycle;
+    while ((await h.ctx.matches.get('demo')).cycle === partial && guard++ < 400) await h.ctx.pipeline.bowl('demo');
+    const startCycle = (await h.ctx.matches.get('demo')).cycle;
+    // The next game is opened as soon as the previous one ends, before its first ball:
+    const opened = await h.ctx.matches.get('demo');
+    expect(opened.predictionWindow).toMatchObject({ cycle: startCycle, innings: 1, over: 1 });
+    guard = 0;
     while ((await h.ctx.matches.get('demo')).cycle === startCycle && guard++ < 400) await h.ctx.pipeline.bowl('demo');
     const now = await h.ctx.matches.get('demo');
     expect(now.cycle).toBe(startCycle + 1);

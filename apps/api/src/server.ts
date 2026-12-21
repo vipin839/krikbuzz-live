@@ -37,3 +37,12 @@ async function shutdown(signal: string) {
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('unhandledRejection', (err) => log.error({ err }, 'unhandled rejection'));
+process.on('uncaughtException', (err) => {
+  const code = (err as NodeJS.ErrnoException).code;
+  if (code === 'ECONNRESET' || code === 'EPIPE') {
+    log.warn({ code }, 'client socket error ignored');
+    return;
+  }
+  log.fatal({ err }, 'uncaught exception, exiting so the platform restarts a clean process');
+  process.exit(1);
+});

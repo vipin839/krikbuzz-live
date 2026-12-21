@@ -24,7 +24,7 @@ import { MatchService } from './modules/matches/match.service.js';
 import { PredictionService } from './modules/predictions/prediction.service.js';
 import type { Rng } from './simulator/engine.js';
 import { BallPipeline, SimulatorRunner } from './simulator/pipeline.js';
-import { DEMO_MATCH_ID, SimulatorService, ensureDemoMatch } from './simulator/service.js';
+import { DEMO_MATCH_ID, SimulatorService, ensureDemoMatch, pruneBalls } from './simulator/service.js';
 import { createLogger, type Logger } from './utils/logger.js';
 import { WsHub } from './websocket/hub.js';
 
@@ -53,7 +53,7 @@ export interface Context {
   pipeline: BallPipeline;
   runner: SimulatorRunner;
   leader: LeaderLock;
-  limiters: { login: RateLimiter; signup: RateLimiter; ask: RateLimiter };
+  limiters: { login: RateLimiter; loginIp: RateLimiter; signup: RateLimiter; ask: RateLimiter };
   close(): Promise<void>;
 }
 
@@ -102,6 +102,7 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
   const moderation = new ModerationService(ai);
 
   const hub = new WsHub(db, bus, log, {
+    trustProxyHops: env.TRUST_PROXY_HOPS,
     heartbeatMs: env.WS_HEARTBEAT_MS,
     maxReplay: env.WS_MAX_REPLAY,
     maxBufferedBytes: env.WS_MAX_BUFFERED_BYTES,
@@ -125,7 +126,6 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
   }
 
   const commentary = new CommentaryService(db, ai, log, {
-    concurrency: 2,
     onlyWithViewers: env.AI_COMMENTARY_ONLY_WITH_VIEWERS,
     hasViewers: (m) => hub.viewers(m) > 0 || remoteViewers.has(m),
     onWritten: kickRelay,
@@ -147,9 +147,21 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
       const recovered = await commentary.recoverPending(DEMO_MATCH_ID, new Date(Date.now() - 15_000));
       if (scored || recovered) log.info({ scored, recovered }, 'recovered unfinished work');
       if (env.SIMULATOR_ENABLED) runner.start();
+      // Leader housekeeping: retry any unscored over (a transient DB error must not leave predictions
+      // pending until the next restart), keep the outbox small, apply ball retention.
+      let tick = 0;
       maintenance = setInterval(() => {
-        void relay.prune().catch(() => {});
-      }, 10 * 60_000);
+        tick += 1;
+        void predictions.scoreBacklog().then((n) => n && kickRelay()).catch((err) => log.warn({ err }, 'score backlog failed'));
+        if (tick % 20 === 0) {
+          void relay.prune().catch(() => {});
+          if (env.BALL_RETENTION_HOURS > 0) {
+            void pruneBalls(db, env.BALL_RETENTION_HOURS)
+              .then((n) => n && log.info({ deleted: n }, 'pruned old balls'))
+              .catch((err) => log.warn({ err }, 'ball pruning failed'));
+          }
+        }
+      }, 30_000);
     },
     async () => {
       runner.stop();
@@ -194,6 +206,7 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
     leader,
     limiters: {
       login: limiter('login', 20, 60_000),
+      loginIp: limiter('login-ip', 100, 60_000),
       signup: limiter('signup', 200, 10 * 60_000),
       ask: limiter('ask', 20, 60_000),
     },

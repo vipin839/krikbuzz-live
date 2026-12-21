@@ -139,6 +139,26 @@ export class PredictionService {
     return rows.map((r) => toDto(r.p, r.cycle));
   }
 
+  /** One fan's leaderboard row (rank over everyone) without loading the whole board. */
+  async rankOf(matchId: string, userId: string): Promise<LeaderboardEntry | null> {
+    const { rows } = await this.db.execute<{ user_id: string; name: string; points: number; correct: number; predictions: number; rank: number }>(sql`
+      with board as (
+        select p.user_id, u.name,
+               coalesce(sum(p.points), 0)::int as points,
+               (count(*) filter (where p.points = 10))::int as correct,
+               count(*)::int as predictions,
+               min(p.created_at) as first
+        from predictions p join users u on u.id = p.user_id
+        where p.match_id = ${matchId}
+        group by p.user_id, u.name
+      ), ranked as (
+        select *, rank() over (order by points desc, correct desc)::int as rank from board
+      )
+      select user_id, name, points, correct, predictions, rank from ranked where user_id = ${userId}`);
+    const r = rows[0];
+    return r ? { rank: r.rank, userId: r.user_id, name: r.name, points: r.points, correct: r.correct, predictions: r.predictions } : null;
+  }
+
   /** Total points over every cycle of the match. Ties: more exact hits, then earlier first prediction. */
   async leaderboard(matchId: string, limit = 50): Promise<LeaderboardEntry[]> {
     const points = sql<number>`coalesce(sum(${predictions.points}), 0)::int`;

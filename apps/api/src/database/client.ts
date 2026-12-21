@@ -20,6 +20,8 @@ export function createDatabase(opts: { url: string; ssl: boolean; max: number })
     ssl: opts.ssl ? { rejectUnauthorized: false } : undefined,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
+    // No query may hang a request or the simulator forever.
+    query_timeout: 15_000,
   });
   // An idle client erroring (e.g. the DB restarted) must not crash the process.
   pool.on('error', () => {});

@@ -207,7 +207,12 @@ export class SimulatorService {
         });
       }
 
-      const next: StoredSimState = { engine: s, cycleId: st.cycleId, inningsId: st.inningsId };
+      let next: StoredSimState = { engine: s, cycleId: st.cycleId, inningsId: st.inningsId };
+      if (res.matchCompleted) {
+        // Open the next game now (no ball bowled yet), so its first over can be predicted during the
+        // normal gap before the next delivery instead of being locked the moment it is created.
+        next = await startCycle(tx, matchId, s.cycleNumber + 1, this.opts.matchOvers);
+      }
       await tx
         .update(matches)
         .set({
@@ -226,5 +231,24 @@ export class SimulatorService {
         matchCompleted: Boolean(res.matchCompleted),
       };
     });
+  }
+}
+
+/**
+ * Retention: delete balls of games that finished more than `hours` ago, in batches.
+ * Predictions, overs, innings and summaries are kept (the leaderboard spans all games); only the
+ * ball-by-ball rows go, which bounds replay size for a match that runs forever.
+ */
+export async function pruneBalls(db: Db, hours: number): Promise<number> {
+  let total = 0;
+  for (;;) {
+    const res = await db.execute(sql`
+      delete from balls where id in (
+        select b.id from balls b join match_cycles c on c.id = b.cycle_id
+        where c.status = 'completed' and c.completed_at < now() - make_interval(hours => ${hours})
+        limit 5000)`);
+    const n = res.rowCount ?? 0;
+    total += n;
+    if (n < 5000) return total;
   }
 }

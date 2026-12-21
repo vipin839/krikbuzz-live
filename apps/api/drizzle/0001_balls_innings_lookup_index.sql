@@ -1,0 +1,1 @@
+CREATE INDEX "balls_match_cycle_innings_seq_idx" ON "balls" USING btree ("match_id","cycle_number","innings_number","seq");

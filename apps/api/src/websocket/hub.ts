@@ -24,7 +24,22 @@ import type { BusEvent, EventBus } from '../events/bus.js';
 import { toBallDto } from '../modules/matches/ball-dto.js';
 import type { Logger } from '../utils/logger.js';
 
+/**
+ * Client IP for per-IP limits. Behind `trustProxyHops` trusted proxies the real client is the entry
+ * that many hops from the right of X-Forwarded-For (the left-most entry is client-controlled).
+ */
+export function clientIp(req: IncomingMessage, trustProxyHops: number): string {
+  const direct = req.socket.remoteAddress ?? 'unknown';
+  if (trustProxyHops <= 0) return direct;
+  const chain = String(req.headers['x-forwarded-for'] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return chain[chain.length - trustProxyHops] ?? chain[0] ?? direct;
+}
+
 export interface HubOptions {
+  trustProxyHops: number;
   heartbeatMs: number;
   maxReplay: number;
   maxBufferedBytes: number;
@@ -82,35 +97,63 @@ export class WsHub {
   }
 
   private async onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+    // Node removes its socket 'error' listener before emitting 'upgrade', and ws only adds one inside
+    // handleUpgrade. Without this guard a client resetting the connection while we await the DB
+    // throws an uncaught ECONNRESET and takes the whole process down.
+    const onSocketError = () => socket.destroy();
+    socket.on('error', onSocketError);
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname !== '/ws') {
       socket.destroy();
       return;
     }
     const reject = (status: number, text: string) => {
-      socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Type: text/plain\r\n\r\n${text}`);
+      if (!socket.destroyed) socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Type: text/plain\r\n\r\n${text}`);
       socket.destroy();
     };
     const matchId = url.searchParams.get('matchId') ?? '';
     const sinceRaw = url.searchParams.get('since');
     const since = sinceRaw === null || sinceRaw === '' ? null : Number(sinceRaw);
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(matchId)) return reject(400, 'Bad Request');
-    if (since !== null && (!Number.isInteger(since) || since < 0)) return reject(400, 'Bad Request');
+    if (since !== null && (!Number.isSafeInteger(since) || since < 0)) return reject(400, 'Bad Request');
 
-    const ip = (String(req.headers['x-forwarded-for'] ?? '').split(',')[0] || req.socket.remoteAddress || 'unknown').trim();
+    const ip = clientIp(req, this.opts.trustProxyHops);
     if (this.total >= this.opts.maxConnections || (this.perIp.get(ip) ?? 0) >= this.opts.maxConnectionsPerIp) {
       return reject(503, 'Service Unavailable');
     }
+    // Reserve the slot now, before the await, so parallel upgrades cannot all pass the cap check.
+    this.total += 1;
+    this.perIp.set(ip, (this.perIp.get(ip) ?? 0) + 1);
+    const release = () => this.releaseSlot(ip);
     let exists: boolean;
     try {
       const [m] = await this.db.select({ id: matches.id }).from(matches).where(eq(matches.id, matchId));
       exists = Boolean(m);
     } catch {
+      release();
       return reject(503, 'Service Unavailable');
     }
-    if (!exists) return reject(404, 'Not Found');
+    if (!exists || socket.destroyed) {
+      release();
+      return exists ? undefined : reject(404, 'Not Found');
+    }
+    socket.removeListener('error', onSocketError);
+    // If the socket dies during the handshake, onConnection never runs: release the slot here.
+    let handedOver = false;
+    socket.once('close', () => {
+      if (!handedOver) release();
+    });
+    this.wss.handleUpgrade(req, socket, head, (ws) => {
+      handedOver = true;
+      this.onConnection(ws, matchId, since, ip);
+    });
+  }
 
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, matchId, since, ip));
+  private releaseSlot(ip: string) {
+    this.total -= 1;
+    const n = (this.perIp.get(ip) ?? 1) - 1;
+    if (n <= 0) this.perIp.delete(ip);
+    else this.perIp.set(ip, n);
   }
 
   private onConnection(ws: WebSocket, matchId: string, since: number | null, ip: string) {
@@ -118,9 +161,7 @@ export class WsHub {
     // Step 1: register BEFORE reading the database.
     let room = this.rooms.get(matchId);
     if (!room) this.rooms.set(matchId, (room = new Set()));
-    room.add(client);
-    this.total += 1;
-    this.perIp.set(ip, (this.perIp.get(ip) ?? 0) + 1);
+    room.add(client); // the connection slot was already reserved in onUpgrade
 
     ws.on('pong', () => (client.alive = true));
     ws.on('message', (raw) => {
@@ -145,10 +186,7 @@ export class WsHub {
     const room = this.rooms.get(c.matchId);
     if (!room?.delete(c)) return;
     if (room.size === 0) this.rooms.delete(c.matchId);
-    this.total -= 1;
-    const n = (this.perIp.get(c.ip) ?? 1) - 1;
-    if (n <= 0) this.perIp.delete(c.ip);
-    else this.perIp.set(c.ip, n);
+    this.releaseSlot(c.ip);
   }
 
   /** Replay from Postgres, then flush what was buffered meanwhile, then go live. */
