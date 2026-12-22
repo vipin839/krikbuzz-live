@@ -1,7 +1,10 @@
 import * as Tabs from '@radix-ui/react-tabs';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { buttonClass } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { useWicketAlerts } from '../features/alerts/useWicketAlerts';
+import { WicketAlertsButton, WicketAlertsMessage } from '../features/alerts/WicketAlerts';
 import { AskPanel } from '../features/ask/AskPanel';
 import { ChatPanel } from '../features/chat/ChatPanel';
 import { BallFeed } from '../features/commentary/BallFeed';
@@ -10,6 +13,7 @@ import { MyPredictions, PredictionCard } from '../features/predictions/Predictio
 import { ScorecardView } from '../features/scorecard/ScorecardView';
 import { InningsSummaries } from '../features/summaries/InningsSummaries';
 import { cn } from '../lib/cn';
+import { useScorecard } from '../hooks/queries';
 import { useLiveMatch } from '../hooks/useLiveMatch';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useMatchId } from './MatchLayout';
@@ -28,11 +32,17 @@ export function LiveView() {
   const feedLoaded = useLiveMatch(matchId).loaded;
   // The open tab lives in the URL so reload and Back keep it.
   const [params, setParams] = useSearchParams();
-  const tab = params.get('view') === 'scorecard' ? 'scorecard' : 'feed';
+  // Without a connection the scorecard is the part that works, so the page opens on it. Judged by what is
+  // really on screen: navigator.onLine says "online" on Wi-Fi that leads nowhere.
+  const onlySaved = Boolean(useScorecard(matchId).data?.savedAt) && !feedLoaded;
+  const [first, setFirst] = useState('feed');
+  if (onlySaved && first === 'feed') setFirst('scorecard'); // stays, so the tab doesn't jump on reconnect
+  const tab = params.get('view') ?? first;
+  const alerts = useWicketAlerts(matchId);
   const setTab = (v: string) =>
     setParams(
       (p) => {
-        if (v === 'feed') p.delete('view');
+        if (v === first) p.delete('view');
         else p.set('view', v);
         return p;
       },
@@ -47,23 +57,27 @@ export function LiveView() {
             Match details
           </h2>
           <Tabs.Root value={tab} onValueChange={setTab}>
-            <Tabs.List aria-label="Match details" className="flex gap-1 border-b border-line px-2 sm:px-3">
-              {[
-                ['feed', 'Ball by ball'],
-                ['scorecard', 'Scorecard'],
-              ].map(([v, label]) => (
-                <Tabs.Trigger
-                  key={v}
-                  value={v!}
-                  className={cn(
-                    'relative h-12 px-3 text-sm font-medium text-muted transition-colors hover:text-ink',
-                    'data-[state=active]:text-ink data-[state=active]:after:absolute data-[state=active]:after:inset-x-3 data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.5 data-[state=active]:after:rounded-full data-[state=active]:after:bg-accent',
-                  )}
-                >
-                  {label}
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
+            <div className="flex items-center justify-between gap-2 border-b border-line px-2 sm:px-3">
+              <Tabs.List aria-label="Match details" className="flex sm:gap-1">
+                {[
+                  ['feed', 'Ball by ball'],
+                  ['scorecard', 'Scorecard'],
+                ].map(([v, label]) => (
+                  <Tabs.Trigger
+                    key={v}
+                    value={v!}
+                    className={cn(
+                      'relative h-12 px-2 text-sm font-medium whitespace-nowrap text-muted sm:px-3 transition-colors hover:text-ink',
+                      'data-[state=active]:text-ink data-[state=active]:after:absolute data-[state=active]:after:inset-x-2 sm:data-[state=active]:after:inset-x-3 data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.5 data-[state=active]:after:rounded-full data-[state=active]:after:bg-accent',
+                    )}
+                  >
+                    {label}
+                  </Tabs.Trigger>
+                ))}
+              </Tabs.List>
+              <WicketAlertsButton alerts={alerts} />
+            </div>
+            <WicketAlertsMessage alerts={alerts} />
             <Tabs.Content value="feed" className="rounded-b-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
               <BallFeed matchId={matchId} />
             </Tabs.Content>

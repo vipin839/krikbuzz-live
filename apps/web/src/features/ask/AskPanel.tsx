@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { Database, RefreshCw, Sparkles } from 'lucide-react';
+import { Database, Mic, RefreshCw, Sparkles, Square } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -9,6 +9,7 @@ import { VisuallyHidden } from '../../components/ui/VisuallyHidden';
 import { useAiStatus } from '../../hooks/queries';
 import { useLiveMatch } from '../../hooks/useLiveMatch';
 import { api, errorMessage } from '../../lib/api';
+import { useVoice } from './useVoice';
 
 interface Answer {
   answer: string;
@@ -22,6 +23,9 @@ interface Turn extends Partial<Answer> {
 }
 
 const SUGGESTED = ['Who is the top scorer?', 'How many wickets have fallen?', "What's the run rate?", 'What happened in the last over?', "Who's on strike?", 'How many runs are needed?'];
+
+const MAX_QUESTION = 300; // the server's limit
+const voiceLabels = { idle: 'Ask by voice', listening: 'Stop listening', speaking: 'Stop reading the answer' } as const;
 
 /** Conversation per match, kept for the session so switching sections does not lose it. */
 const conversations = new Map<string, Turn[]>();
@@ -50,8 +54,11 @@ export function AskPanel({ matchId }: { matchId: string }) {
   const live = useLiveMatch(matchId);
   const inputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLLIElement>(null);
+  // These callbacks sit on the mutation itself, so an answer still lands if the fan opens another section meanwhile.
   const ask = useMutation({
-    mutationFn: (q: string) => api<Answer>(`/matches/${encodeURIComponent(matchId)}/ask`, { method: 'POST', body: { question: q } }),
+    mutationFn: (q: { id: number; text: string }) => api<Answer>(`/matches/${encodeURIComponent(matchId)}/ask`, { method: 'POST', body: { question: q.text } }),
+    onSuccess: (a, { id }) => setTurns(matchId, (t) => t.map((x) => (x.id === id ? { ...x, ...a } : x))),
+    onError: (err, { id }) => setTurns(matchId, (t) => t.map((x) => (x.id === id ? { ...x, error: errorMessage(err) } : x))),
   });
 
   // Block body on purpose: scrollIntoView returns a Promise in current Chromium, and an effect must
@@ -60,17 +67,17 @@ export function AskPanel({ matchId }: { matchId: string }) {
     endRef.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
   }, [turns]);
 
-  const submit = (q: string) => {
+  // A question asked by voice is also answered by voice.
+  const submit = (q: string, byVoice = false) => {
     const text = q.trim();
     if (text.length < 2 || ask.isPending) return;
     const id = Date.now();
     setTurns(matchId, (t) => [...t, { id, question: text }]);
     setQuestion('');
-    ask.mutate(text, {
-      onSuccess: (a) => setTurns(matchId, (t) => t.map((x) => (x.id === id ? { ...x, ...a } : x))),
-      onError: (err) => setTurns(matchId, (t) => t.map((x) => (x.id === id ? { ...x, error: errorMessage(err) } : x))),
-    });
+    ask.mutate({ id, text }, { onSuccess: (a) => byVoice && voice.speak(a.answer) });
   };
+
+  const voice = useVoice({ onText: (t) => setQuestion(t.slice(0, MAX_QUESTION)), onQuestion: (t) => submit(t.slice(0, MAX_QUESTION), true) });
 
   const retry = (turn: Turn) => {
     setTurns(matchId, (t) => t.filter((x) => x.id !== turn.id));
@@ -106,14 +113,27 @@ export function AskPanel({ matchId }: { matchId: string }) {
             id="ask-input"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            maxLength={300}
-            placeholder="e.g. Who has taken the most wickets?"
+            maxLength={MAX_QUESTION}
+            placeholder={voice.state === 'listening' ? 'Listening…' : 'e.g. Who has taken the most wickets?'}
             className="h-11 min-w-0 flex-1 rounded-full border border-line-input bg-surface px-4 text-[0.9375rem] text-ink placeholder:text-muted focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none"
           />
+          {voice.supported && (
+            <Button
+              variant="secondary"
+              disabled={ask.isPending}
+              aria-label={voiceLabels[voice.state]}
+              title={voiceLabels[voice.state]}
+              onClick={voice.state === 'idle' ? voice.listen : voice.stop}
+            >
+              {voice.state === 'idle' ? <Mic aria-hidden className="size-5" /> : <Square aria-hidden className="size-4 fill-current text-danger" />}
+            </Button>
+          )}
           <Button type="submit" disabled={question.trim().length < 2} loading={ask.isPending}>
             Ask
           </Button>
         </form>
+        <VisuallyHidden role="status">{voice.state === 'listening' ? 'Listening' : ''}</VisuallyHidden>
+        {voice.error && <Alert tone="warning">{voice.error}</Alert>}
 
         {turns.length === 0 && (
           <div>

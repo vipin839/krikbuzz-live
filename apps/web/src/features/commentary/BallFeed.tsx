@@ -70,7 +70,7 @@ export function BallFeed({ matchId }: { matchId: string }) {
     return (
       <div className="p-4 sm:p-5">
         <Alert tone="danger" action={<Button size="sm" variant="secondary" onClick={() => liveMatch(matchId).retry()}><RefreshCw aria-hidden className="size-4" />Retry</Button>}>
-          Couldn't load the ball-by-ball feed.
+          {live.status === 'offline' ? "Ball by ball needs a connection. The Scorecard tab works offline." : "Couldn't load the ball-by-ball feed."}
         </Alert>
       </div>
     );

@@ -65,6 +65,24 @@ describe('LiveMatch store', () => {
     release();
   });
 
+  it('opened offline, loads history before the live balls once the connection returns', async () => {
+    const online = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockRejectedValue(new TypeError('offline'));
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const m = new LiveMatch('demo');
+    const release = m.acquire();
+    await vi.waitFor(() => expect(m.getState().status).toBe('offline'));
+    expect(FakeSocket.all).toHaveLength(0);
+    vi.mocked(fetch).mockImplementation(online);
+    onLine.mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(1));
+    expect(FakeSocket.all[0]!.url).toContain('since=3');
+    expect(m.getState().balls).toHaveLength(3);
+    release();
+    onLine.mockRestore();
+  });
+
   it('applies the next ball, ignores duplicates', async () => {
     const { m, ws, release } = await started();
     ws.emit({ type: 'ball', ...ball(4) });
