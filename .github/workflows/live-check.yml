@@ -1,0 +1,37 @@
+name: Live check
+
+# Runs the 50-client WebSocket and reconnect test against the live link, from outside our own network.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Live link to test
+        default: https://krikbuzz-live.azurewebsites.net
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/live-check.yml", "scripts/ws-loadtest.mjs"]
+
+permissions:
+  contents: read
+
+jobs:
+  fifty-clients:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # one after another, so the runs do not disturb each other's timings
+      matrix:
+        run: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: 50 clients, 10 reconnects
+        env:
+          URL: ${{ inputs.url || 'https://krikbuzz-live.azurewebsites.net' }}
+        run: node scripts/ws-loadtest.mjs "$URL" --report report.md
+      - if: always()
+        run: if [ -f report.md ]; then tee -a "$GITHUB_STEP_SUMMARY" < report.md; fi
