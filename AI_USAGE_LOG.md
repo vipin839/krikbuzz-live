@@ -57,3 +57,16 @@ by hand, and what was changed or rejected. Entries are added as work happens.
 - **Rejected AI suggestions:** "allow changing a prediction" (the API contract has no update route); "remove the AI/Auto
   label on each commentary line" (kept: honest source labelling matters more than less noise); "dark theme" (out of
   scope for the agreed light design).
+
+### 22 Dec 2026 — Live check after the first night
+- **Delegated:** ARCHITECTURE.md, WALKTHROUGH_PREP.md, and an analysis of the live ball history.
+- **The AI had been wrong:** it had reported the live link as kept awake and AI commentary as working. The stored balls
+  showed the match running 29% of the time and 481 of 5,305 lines written by Gemini. Cause of the second: a per-minute
+  budget (12/min) against a daily quota (500/day). README and ARCHITECTURE now state both limits.
+
+### 22 Dec 2026 — Azure deployment prepared
+- **Delegated:** Azure template, one-time setup script and release workflow. Nothing has been created on Azure yet.
+- **Checked by running:** template compiled with Microsoft's Bicep compiler; script rehearsed against a stand-in for the
+  Azure CLI (first run, re-run, refusal, blocked region); a new test fails without the fix below and passes with it.
+- **Found on the way:** some proxies add a changing port to each visitor's address, which would have let every request
+  dodge the per-IP login and sign-up limits.

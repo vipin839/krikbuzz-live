@@ -5,7 +5,7 @@ predictions with a leaderboard, moderated fan chat and "Ask the match" — drive
 (`demo`) that bowls a ball every 2.5 seconds, forever.
 
 > Built solo for India AI Open 2026, Round 2 (Full Stack Developer · Build).
-> **Live link:** https://krikbuzz-live-api-u5wb.onrender.com (Render, Singapore) · Deployment guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+> **Live link:** https://krikbuzz-live-api-u5wb.onrender.com (Render, Singapore) · Deployment guides: [Render](docs/DEPLOYMENT.md), [Azure](docs/DEPLOYMENT_AZURE.md) (prepared, not live yet)
 
 ![Match centre](docs/screenshots/match-centre-desktop.png)
 
@@ -21,10 +21,10 @@ Or sign up — public signup always creates a fan.
 |---|---|---|
 | M1 Auth and roles | ✅ | bcrypt + JWT bearer; roles enforced server-side; forged/expired tokens and role escalation tested |
 | M2 Live feed and data model | ✅ | every delivery stored with a unique, increasing `seq`; legal-ball overs, extras, run rate; scorecard checked against stored balls |
-| M3 Realtime + reconnect replay | ✅ (local) | `/ws?matchId=&since=`: catch-up buffer → DB replay → dedupe → live; 50 clients p95 15 ms; reconnects gap-free; races tested |
+| M3 Realtime + reconnect replay | ✅ | `/ws?matchId=&since=`: catch-up buffer → DB replay → dedupe → live; 50 clients p95 15 ms; reconnects gap-free; races tested |
 | M4 Predictions and leaderboard | ✅ | locked at the over's first ball (row lock), one per fan per over (unique index), scored exactly once 10/3/0 |
 | M5 Fan chat | ✅ | realtime, 5 msgs / 10 s → 429, rules + AI moderation → 422, never stored when rejected |
-| M6 AI commentary / Ask the match | ✅ | Gemini; commentary off the live path and validated per ball; answers from SQL facts with numeric/name validation and honest refusals |
+| M6 AI commentary / Ask the match | ⚠️ quota-limited live | Gemini free tier allows 500 requests/day; after that, labelled fallbacks are used ([limits](ARCHITECTURE.md#15-known-limitations)). Gemini; commentary off the live path and validated per ball; answers from SQL facts with numeric/name validation and honest refusals |
 | M7 Product quality | ✅ | responsive 400/400 cells, axe 0 violations, Lighthouse 95 mobile / 100 desktop, loading/empty/error states |
 | G1 Redis 2-instance fan-out | ✅ (local) | 2 instances + Redis, 50 clients on the follower; leader failover without a seq gap |
 | G2 AI innings summary | ✅ | 3 highlights + summary per innings, validated against stored facts, deterministic fallback |
@@ -40,6 +40,7 @@ OpenAI-compatible adapter (any compatible provider works). Architecture and trad
 apps/api          Express API, WebSocket hub, simulator, outbox relay, AI services (+ tests)
 apps/web          React client (mobile-first), live store, design system page (/design-system)
 packages/shared   Wire types + pure cricket/prediction maths shared by both
+infra/azure/      Azure template and one-time setup script
 scripts/          50-client WebSocket load + reconnect test
 docs/             Integration contract, design, QA reports, deployment, decisions
 ```

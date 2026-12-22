@@ -11,6 +11,7 @@ import { toPublicUser } from './modules/auth/auth.service.js';
 import type { ForcedOutcome } from './simulator/engine.js';
 import { HttpError, notFound } from './utils/errors.js';
 import { parse } from './utils/validate.js';
+import { stripPort } from './utils/client-ip.js';
 
 const matchIdParam = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, 'invalid match id');
 
@@ -43,7 +44,7 @@ const simulateSchema = z.object({
 });
 
 function clientIp(req: Request): string {
-  return req.ip ?? req.socket.remoteAddress ?? 'unknown';
+  return stripPort(req.ip ?? req.socket.remoteAddress ?? 'unknown');
 }
 
 async function limit(limiter: { hit(k: string): Promise<number> }, key: string, message: string) {

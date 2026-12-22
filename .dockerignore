@@ -8,3 +8,4 @@ docs/screenshots
 docs/qa
 *.log
 dump.rdb
+infra
