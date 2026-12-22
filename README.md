@@ -9,6 +9,10 @@ predictions with a leaderboard, moderated fan chat and "Ask the match" — drive
 
 ![Match centre](docs/screenshots/match-centre-desktop.png)
 
+| Phone | Offline: saved scorecard | Predictions |
+|---|---|---|
+| ![Live match on a phone](docs/screenshots/match-centre-mobile.png) | ![Saved scorecard without a connection](docs/screenshots/offline-mobile.png) | ![Predict the next over](docs/screenshots/predict-mobile.png) |
+
 ## Test logins
 | Role | Email | Password |
 |---|---|---|
@@ -92,7 +96,7 @@ WebSocket `/ws?matchId=<id>&since=<seq>`. Added for alerts: `GET /api/push/key` 
 - [docs/QA_REPORT.md](docs/QA_REPORT.md) — QA loop results, with per-area reports
 - [docs/REQUIREMENTS_CHECK.md](docs/REQUIREMENTS_CHECK.md) — every requirement, its proof and what is open
 - [docs/DEPLOYMENT_AZURE.md](docs/DEPLOYMENT_AZURE.md) — live setup; [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — alternative (Render + Neon)
-- [WORK_PLAN.md](WORK_PLAN.md) · [AI_USAGE_LOG.md](AI_USAGE_LOG.md)
+- [AI_USAGE_LOG.md](AI_USAGE_LOG.md) — where AI helped, what it got wrong, what was checked
 
 ## Known limitations
 Free-tier LLM quota (most balls carry AI lines written in advance, labelled "Auto"; live AI lines are rationed); 100k-fan scale is a

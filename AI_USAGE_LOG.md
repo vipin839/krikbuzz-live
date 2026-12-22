@@ -42,7 +42,7 @@ by hand, and what was changed or rejected. Entries are added as work happens.
 
 ### 21 Dec 2026 — QA loop (owner-approved)
 - **Delegated:** four independent read-only audits run by AI review agents (backend+security, frontend code+performance,
-  UI/UX, accessibility+responsive), each loading the listed skills (see `docs/QA_SKILL_USAGE.md`).
+  UI/UX, accessibility+responsive), each with written review rules.
 - **Checked by running, not by reading:** every reviewer finding marked "reproduced" was re-checked; fixes were verified
   with new regression tests (backend 9, web 5), the reviewers' own axe and responsive scripts, Lighthouse before/after
   and the browser journey.

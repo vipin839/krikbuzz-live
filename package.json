@@ -16,9 +16,5 @@
     "db:generate": "pnpm --filter @krikbuzz/api db:generate",
     "db:migrate": "pnpm --filter @krikbuzz/api db:migrate",
     "loadtest": "node scripts/ws-loadtest.mjs"
-  },
-  "dependencies": {
-    "@neon/config": "^1.18.1",
-    "@neon/env": "^2.1.30"
   }
 }
