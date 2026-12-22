@@ -29,6 +29,7 @@ const STEMS = [
 const EXACT = new Set(['randi', 'randiya', 'sht', 'fu', 'bsdk', 'mf', 'stfu', 'kys', 'lund', 'rape', 'rapist', 'shit', 'dick', 'prick', 'twat', 'wanker', 'nigger', 'niggers', 'nigga', 'niggas']);
 const THREATS = [
   /\b(i('?ll| will| am going to|'?m going to|'?m gonna| gonna)|we('?ll| will))\s+(kill|murder|rape|stab|shoot|hurt|beat up|find)\s+(you|u|him|her|them|ur|your)\b/,
+  /\b(beat|smash|mess) (you|u) up\b/,
   /\bkill\s+(your ?self|urself|yourselves)\b/,
   /\bi know where (you|u) live\b/,
   /\bwatch your back\b/,
@@ -39,7 +40,7 @@ const THREATS = [
 const NOUN = '(idiots?|morons?|imbeciles?|losers?|clowns?|fools?|scum|trash|garbage|rubbish|pigs?|donkeys?|jokers?|jokes?|noobs?|cowards?|dumbos?|dimwits?|creeps?|freaks?|psychos?|waste of (space|oxygen|time))';
 const ADJ = '(stupid|dumb|worthless|pathetic|useless|brainless|disgusting|ugly|clueless|retarded|braindead|brain dead)';
 const YOU_ARE = "(you|u|ya|ur|your|youre|you're|you are|u r|you r|you all are|you guys are)( are| r|re)?";
-const FILLER = '( (a|an|the|so|such|such an?|bunch of|pack of|noob|just|really|very|totally|total|complete|completely|utter|utterly|and|absolute|absolutely|bloody|damn|big|huge|biggest|old|little|fat|lazy|most|nothing but|as|always|still|' + ADJ.slice(1, -1) + '))*';
+const FILLER = '( (a|an|the|so|such|such an?|bunch of|pack of|piece of|noob|filthy|dirty|just|really|very|totally|total|complete|completely|utter|utterly|and|absolute|absolutely|bloody|damn|big|huge|biggest|old|little|fat|lazy|most|nothing but|as|always|still|' + ADJ.slice(1, -1) + '))*';
 const TARGETED_INSULT = [
   new RegExp(`\\b${YOU_ARE}${FILLER} ${NOUN}\\b`),
   // "you are stupid" but not "you stupid?-like talk about play": the adjective must describe "you"
