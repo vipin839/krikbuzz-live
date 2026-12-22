@@ -5,7 +5,7 @@ predictions with a leaderboard, moderated fan chat and "Ask the match" — drive
 (`demo`) that bowls a ball every 2.5 seconds, forever.
 
 > Built solo for India AI Open 2026, Round 2 (Full Stack Developer · Build).
-> **Live link:** https://krikbuzz-live-api-u5wb.onrender.com (Render, Singapore) · Deployment guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+> **Live link:** https://krikbuzz-live-api-u5wb.onrender.com (Render, Singapore) · Deployment guides: [Render](docs/DEPLOYMENT.md), [Azure](docs/DEPLOYMENT_AZURE.md) (prepared, not live yet)
 
 ![Match centre](docs/screenshots/match-centre-desktop.png)
 
@@ -40,6 +40,7 @@ OpenAI-compatible adapter (any compatible provider works). Architecture and trad
 apps/api          Express API, WebSocket hub, simulator, outbox relay, AI services (+ tests)
 apps/web          React client (mobile-first), live store, design system page (/design-system)
 packages/shared   Wire types + pure cricket/prediction maths shared by both
+infra/azure/      Azure template and one-time setup script
 scripts/          50-client WebSocket load + reconnect test
 docs/             Integration contract, design, QA reports, deployment, decisions
 ```

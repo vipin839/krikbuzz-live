@@ -1,0 +1,103 @@
+name: Deploy to Azure
+
+# Builds the container for every code change on main and releases it to Azure App Service.
+# Until infra/azure/setup.sh has been run and its 3 values are saved as secrets, only the build part runs.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  RESOURCE_GROUP: krikbuzz-rg
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      azure: ${{ steps.configured.outputs.azure }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and publish the container
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"
+          docker logout ghcr.io
+      - name: Check that Azure can download it
+        run: |
+          docker manifest inspect "$IMAGE:$GITHUB_SHA" >/dev/null && exit 0
+          echo "::error::The container package is private. Open $GITHUB_SERVER_URL/users/$GITHUB_REPOSITORY_OWNER/packages/container/${GITHUB_REPOSITORY#*/}/settings, choose Change visibility, then Public, and run this workflow again."
+          exit 1
+      - name: Check whether Azure is set up
+        id: configured
+        env:
+          CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          if [ -n "$CLIENT_ID" ] && [ -n "$TENANT_ID" ] && [ -n "$SUBSCRIPTION_ID" ]; then
+            echo "azure=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Azure is not set up yet, so nothing was deployed. See docs/DEPLOYMENT_AZURE.md."
+          fi
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.azure == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: azure # part of the identity Azure trusts; see infra/azure/setup.sh
+    permissions:
+      id-token: write
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Release this version
+        id: release
+        run: |
+          app=$(az webapp list -g "$RESOURCE_GROUP" --query "[0].name" -o tsv)
+          [ -n "$app" ] || { echo "::error::No web app in $RESOURCE_GROUP. Run infra/azure/setup.sh first."; exit 1; }
+          previous=$(az webapp config show -g "$RESOURCE_GROUP" -n "$app" --query linuxFxVersion -o tsv)
+          echo "To roll back: az webapp config container set -g $RESOURCE_GROUP -n $app --container-image-name ${previous#DOCKER|}"
+          az webapp config container set -g "$RESOURCE_GROUP" -n "$app" --container-image-name "$IMAGE:$GITHUB_SHA" -o none
+          az webapp restart -g "$RESOURCE_GROUP" -n "$app"
+          host=$(az webapp show -g "$RESOURCE_GROUP" -n "$app" --query defaultHostName -o tsv)
+          echo "url=https://$host" >> "$GITHUB_OUTPUT"
+      - name: Check that the live match is running
+        env:
+          URL: ${{ steps.release.outputs.url }}
+        run: |
+          sleep 45 # let the old container hand over before measuring
+          last_ball() { curl -fsS -m 20 "$URL/api/matches" | jq -r '[.. | objects | .lastSeq? // empty] | max // empty'; }
+          for _ in {1..30}; do
+            if curl -fsS -m 20 "$URL/api/health" | grep -q '"status":"ok"'; then
+              first=$(last_ball || true); sleep 15; second=$(last_ball || true)
+              if [ -n "$first" ] && [ -n "$second" ] && [ "$second" -gt "$first" ]; then
+                echo "Live at $URL: the match moved from ball $first to $second in 15 s." | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "::error::$URL is not serving a running match yet. Look at Log stream for the web app in the Azure portal."
+          exit 1

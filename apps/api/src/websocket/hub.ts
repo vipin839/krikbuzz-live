@@ -22,6 +22,7 @@ import type { Db } from '../database/client.js';
 import { balls, matches } from '../database/schema.js';
 import type { BusEvent, EventBus } from '../events/bus.js';
 import { toBallDto } from '../modules/matches/ball-dto.js';
+import { stripPort } from '../utils/client-ip.js';
 import type { Logger } from '../utils/logger.js';
 
 /**
@@ -35,7 +36,7 @@ export function clientIp(req: IncomingMessage, trustProxyHops: number): string {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  return chain[chain.length - trustProxyHops] ?? chain[0] ?? direct;
+  return stripPort(chain[chain.length - trustProxyHops] ?? chain[0] ?? direct);
 }
 
 export interface HubOptions {

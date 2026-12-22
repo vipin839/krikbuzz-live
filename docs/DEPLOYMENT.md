@@ -1,5 +1,7 @@
 # Deployment — Vercel (web) + Render (API, WebSocket, simulator)
 
+> Moving to Azure, which does not sleep: see [DEPLOYMENT_AZURE.md](DEPLOYMENT_AZURE.md).
+
 ```
 Browser ──HTTPS──▶ Vercel  (static React app, CDN)          ← the live link you submit
    │
