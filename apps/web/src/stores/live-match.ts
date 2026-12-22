@@ -132,7 +132,10 @@ export class LiveMatch {
       const delay = Math.min(15_000, 1000 * 2 ** attempt);
       this.snapshotTimer = setTimeout(() => {
         this.snapshotTimer = null;
-        if (gen === this.generation && !this.state.loaded) void this.loadSnapshot(gen, attempt + 1);
+        if (gen !== this.generation || this.state.loaded) return;
+        void this.loadSnapshot(gen, attempt + 1).then(() => {
+          if (gen === this.generation) this.connect();
+        });
       }, delay);
     }
   }
@@ -143,10 +146,14 @@ export class LiveMatch {
       this.set({ status: 'offline' });
       return;
     }
+    if (!this.state.loaded) {
+      // No history yet: a live ball now would become the whole feed. The snapshot retry connects when it succeeds.
+      this.set({ status: 'reconnecting' });
+      return;
+    }
     if (this.attempts > 0 || this.connectedBefore) this.set({ status: 'reconnecting' });
     const base = apiSocketBase();
-    const since = this.state.loaded ? `&since=${this.state.lastSeq}` : '';
-    const ws = new WebSocket(`${base}/ws?matchId=${enc(this.matchId)}${since}`);
+    const ws = new WebSocket(`${base}/ws?matchId=${enc(this.matchId)}&since=${this.state.lastSeq}`);
     this.ws = ws;
 
     ws.onopen = () => {
@@ -222,7 +229,9 @@ export class LiveMatch {
     const gen = this.generation;
     this.set({ balls: [], lastSeq: 0, loaded: false, freshSeq: null });
     this.ws?.close(4003, 'resync');
-    void this.loadSnapshot(gen);
+    void this.loadSnapshot(gen).then(() => {
+      if (gen === this.generation) this.connect();
+    });
   }
 
   private handleOnline = () => {

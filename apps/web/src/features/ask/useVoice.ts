@@ -43,10 +43,20 @@ export function useVoice({ onText, onQuestion }: { onText: (t: string) => void; 
   const [state, setState] = useState<VoiceState>('idle');
   const [error, setError] = useState<string | null>(null);
   const current = useRef<Recognition | null>(null);
+  const utterance = useRef<SpeechSynthesisUtterance | null>(null);
   const handlers = useRef({ onText, onQuestion });
   useEffect(() => {
     handlers.current = { onText, onQuestion };
   });
+
+  /** Drops whatever is being heard or read, without sending it. */
+  const cancel = useCallback(() => {
+    const rec = current.current;
+    current.current = null;
+    rec?.abort();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    setState('idle');
+  }, []);
 
   const stop = useCallback(() => {
     current.current?.stop(); // what was heard so far is still sent
@@ -57,7 +67,11 @@ export function useVoice({ onText, onQuestion }: { onText: (t: string) => void; 
   const listen = useCallback(() => {
     const Class = recognitionClass();
     if (!Class || current.current) return;
-    if ('speechSynthesis' in window) speechSynthesis.cancel(); // or it would hear itself
+    if ('speechSynthesis' in window) {
+      speechSynthesis.cancel(); // or it would hear itself
+      // iPhones only speak after a tap has used the voice once; the answer arrives long after this tap.
+      speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+    }
     const rec = new Class();
     let heard = '';
     rec.lang = 'en-IN';
@@ -90,8 +104,9 @@ export function useVoice({ onText, onQuestion }: { onText: (t: string) => void; 
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(speakable(text));
     u.lang = 'en-IN';
+    utterance.current = u; // Chrome can forget an utterance nobody holds, and then never report its end
+    u.onstart = () => setState('speaking');
     u.onend = u.onerror = () => setState((s) => (s === 'speaking' ? 'idle' : s));
-    setState('speaking');
     speechSynthesis.speak(u);
   }, []);
 
@@ -105,5 +120,5 @@ export function useVoice({ onText, onQuestion }: { onText: (t: string) => void; 
     [],
   );
 
-  return { supported: recognitionClass() !== undefined, state, error, listen, stop, speak };
+  return { supported: recognitionClass() !== undefined, state, error, listen, stop, cancel, speak };
 }

@@ -36,10 +36,13 @@ function within<T>(ms: number, work: Promise<T>, message: string): Promise<T> {
 const registration = () => within(10_000, navigator.serviceWorker.ready, "Alerts aren't ready yet. Reload the page and try again.");
 const NO_PUSH_SERVICE = "Your browser's notification service didn't answer. It may be blocked on this network. Try again, or use another connection.";
 
+/** iPads present themselves as Macs; no Mac has a touch screen. */
+const isAppleMobile = () => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 export async function turnOnAlerts(matchId: string): Promise<string> {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     throw new AlertsError(
-      /iPhone|iPad/.test(navigator.userAgent)
+      isAppleMobile()
         ? 'On iPhone and iPad, first add Krikbuzz Live to your Home Screen (Share, then Add to Home Screen) and turn alerts on there.'
         : "This browser can't show alerts. Try Chrome, Edge, Firefox or Safari.",
     );
@@ -68,14 +71,15 @@ export async function turnOnAlerts(matchId: string): Promise<string> {
 }
 
 export async function turnOffAlerts(matchId: string): Promise<void> {
+  const sub = await (await registration()).pushManager.getSubscription();
+  if (sub) {
+    // Either one stops the alerts, so a failure of one is not a failure to turn them off.
+    const [server, browser] = await Promise.allSettled([api('/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }), sub.unsubscribe()]);
+    if (server.status === 'rejected' && browser.status === 'rejected') throw new AlertsError("Alerts couldn't be turned off. Check your connection and try again.");
+  }
   try {
-    localStorage.removeItem(KEY + matchId);
+    localStorage.removeItem(KEY + matchId); // last: while alerts may still arrive, the button must say "on"
   } catch {
     /* nothing stored */
   }
-  const sub = await (await registration()).pushManager.getSubscription();
-  if (!sub) return;
-  // Removing it in the browser is what stops the alerts; the server also forgets it at the next wicket.
-  await sub.unsubscribe();
-  await api('/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => undefined);
 }

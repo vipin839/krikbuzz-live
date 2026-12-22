@@ -71,6 +71,7 @@ export function AskPanel({ matchId }: { matchId: string }) {
   const submit = (q: string, byVoice = false) => {
     const text = q.trim();
     if (text.length < 2 || ask.isPending) return;
+    if (!byVoice) voice.cancel(); // or the half-heard question would be sent as well
     const id = Date.now();
     setTurns(matchId, (t) => [...t, { id, question: text }]);
     setQuestion('');
@@ -78,6 +79,8 @@ export function AskPanel({ matchId }: { matchId: string }) {
   };
 
   const voice = useVoice({ onText: (t) => setQuestion(t.slice(0, MAX_QUESTION)), onQuestion: (t) => submit(t.slice(0, MAX_QUESTION), true) });
+
+  const voiceBusy = ask.isPending && voice.state === 'idle';
 
   const retry = (turn: Turn) => {
     setTurns(matchId, (t) => t.filter((x) => x.id !== turn.id));
@@ -120,10 +123,11 @@ export function AskPanel({ matchId }: { matchId: string }) {
           {voice.supported && (
             <Button
               variant="secondary"
-              disabled={ask.isPending}
+              // Not `disabled`: that would drop keyboard focus from the button just used.
+              aria-disabled={voiceBusy || undefined}
               aria-label={voiceLabels[voice.state]}
               title={voiceLabels[voice.state]}
-              onClick={voice.state === 'idle' ? voice.listen : voice.stop}
+              onClick={voiceBusy ? undefined : voice.state === 'idle' ? voice.listen : voice.stop}
             >
               {voice.state === 'idle' ? <Mic aria-hidden className="size-5" /> : <Square aria-hidden className="size-4 fill-current text-danger" />}
             </Button>
