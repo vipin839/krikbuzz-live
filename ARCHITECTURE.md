@@ -27,7 +27,7 @@ flowchart LR
     RELAY[Outbox relay<br/>leader only]
     AI[AI services<br/>commentary · ask · moderation · summary]
   end
-  PG[(PostgreSQL / Neon)]
+  PG[(PostgreSQL)]
   BUS[(Event bus<br/>in-memory or Redis pub/sub)]
   LLM[[Gemini<br/>OpenAI-compatible API]]
 
@@ -60,26 +60,24 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  U[Fans / evaluator] -->|HTTPS + WSS| R["Render web service (Docker, Singapore)<br/>API + /ws + simulator + built SPA"]
-  U -. optional .->|HTTPS| V["Vercel (static SPA)<br/>VITE_API_URL → Render"]
-  R -->|"pooled: queries & transactions"| NP[(Neon -pooler<br/>PgBouncer, transaction mode)]
-  R -->|"direct: migrations, leader lock, LISTEN"| ND[(Neon direct endpoint)]
+  U[Fans / evaluator] -->|HTTPS + WSS| R["Azure App Service B1 (container, UAE North)<br/>API + /ws + simulator + built SPA"]
+  R -->|TLS| P[(Azure Database for PostgreSQL)]
   R -->|HTTPS| G[[Gemini API]]
-  M[Uptime monitor<br/>every 5 min] -->|GET /api/health| R
+  M[Push to main] --> A[GitHub Actions:<br/>build container] -->|short-lived sign-in| R
 ```
 
-- **Why Render for the server:** the app needs a process that never stops (the simulator) and WebSockets that stay
-  open. Vercel Functions close WebSockets at their max duration (5 min on Hobby) and would need a beta Daemon for the
-  simulator. Render runs one ordinary long-lived Node process. The free plan sleeps after 15 min without inbound
-  traffic, so an external monitor must request `/api/health` every 5 min (see §15 for what happened without it).
-- **Why two database URLs:** Neon's `-pooler` endpoint is PgBouncer in transaction mode, which does not support
-  session-level advisory locks or `LISTEN/NOTIFY`. `DATABASE_URL` (pooled) carries queries and transactions;
-  `DATABASE_URL_UNPOOLED` (direct) carries migrations, the leader lock and the relay's `LISTEN` connection
-  (`database/client.ts`, `context.ts`). Verified behind PgBouncer in transaction mode before deploying.
-- **One origin by default:** the Render service also serves the built SPA, so the live link needs no CORS.
+- **Why App Service:** the app needs a process that never stops (the simulator) and WebSockets that stay open. B1 with
+  Always On does both. It replaced Render + Neon after one day: Render's free plan slept without traffic, and Neon's
+  free compute hours could not cover a match that never stops.
+- **Why UAE North:** Central India refused the small database size; this is the nearest allowed region that has it.
+- **Session features:** migrations, the leader lock and `LISTEN` need direct connections. Azure's database is reached
+  directly, so `DATABASE_URL` alone is enough. Behind a transaction-mode pooler (Neon), `DATABASE_URL_UNPOOLED` carries
+  them (`database/client.ts`, `context.ts`).
+- **One origin by default:** the server also serves the built SPA, so the live link needs no CORS.
   A split frontend (Vercel) uses `VITE_API_URL` and `CORS_ORIGINS` (exact origins or `https://*.vercel.app`).
 - **Container:** multi-stage `Dockerfile` (build → production-only install of the API → slim runtime, non-root,
-  health check). `render.yaml` is the Blueprint; `TRUST_PROXY_HOPS=1` because Render's proxy sits in front.
+  health check). `infra/azure` creates the servers; `TRUST_PROXY_HOPS=1` because App Service's proxy sits in front, and
+  the port it adds to client addresses is stripped.
 - **Startup:** migrations run under an advisory lock (safe with several instances), bootstrap accounts are upserted
   from env, then the instance competes for leadership. The leader recovers unfinished work (unscored overs, pending
   commentary) and starts the simulator.
@@ -220,7 +218,7 @@ sequenceDiagram
   B->>H: ball
   H->>F: {"type":"ball","seq":…} (serialised once, sent to all)
   T-->>AI: enqueue ball (after commit)
-  AI->>DB: UPDATE commentary + outbox (later, 0.5–3 s)
+  AI->>DB: UPDATE commentary + outbox (library line at once, live AI line within about 12 s)
   Note over F: commentary arrives as its own "commentary" message
 ```
 
@@ -330,19 +328,29 @@ Moderation layers (`modules/ai/moderation.ts`):
 ### Client (`modules/ai/provider.ts`)
 OpenAI-compatible chat completions (Gemini in production; any compatible provider works), a deterministic mock for
 tests, or none. Every call goes through: a **request budget** (token bucket, `AI_MAX_RPM`, low-priority work keeps
-30 % free for moderation and Ask), a **timeout**, **one retry** for 5xx, and a **circuit breaker** (30 s after a 429,
-15 s after 5 failures). Status is exposed so the UI can say "AI offline" instead of pretending.
+30 % free for moderation and Ask), a **timeout**, **one retry** for 5xx, and a **circuit breaker** per model (after a
+429 for as long as the provider asks, at most an hour; 15 s after an overload or 5 failures). While one model refuses,
+the next takes over (`AI_FALLBACK_MODEL`): free quotas are counted per model. Status is exposed so the UI can say "AI offline" instead of pretending.
+
+### Daily budget (`modules/ai/budget.ts`)
+The free quota is 500 requests a day; about 144 games are played in a day. Every game gets an equal share:
+`(quota − reserve for chat and Ask − used by other games) / games left today`.
+- Counts are stored in `ai_usage`, so a restart forgets nothing. The share is recomputed for every request, so what an
+  unwatched game leaves unused is divided among the games that follow.
+- In a game, two requests are kept for the innings summaries; the rest is spread evenly from first ball to last.
 
 ### Commentary — one line per ball, never blocking
 - Generated after commit; the ball reaches fans first and is marked `commentaryStatus: pending`.
-- **Adaptive micro-batching:** one worker sends every waiting ball (up to 8) in a single request and gets one line
-  per ball back. At 24 balls/min a free-tier quota cannot afford one call per ball; when the budget is tight the queue
-  grows and the next request carries more balls.
+- **Live lines:** four balls (at most 8 s of waiting) share one request and get one line each, as often as the budget
+  allows and only while someone is watching. Before batching waited, requests carried one or two balls and the
+  daily quota was gone in 28 minutes.
+- **Library lines:** every other ball gets a line at once from `phrasebook.json`: lines written by AI in advance
+  per kind of ball, cleared of claims one ball cannot support, checked by the same validator, filled in with the ball's own names. They are
+  labelled "Auto", never as live AI, and cost no quota.
 - **Grounding:** the model sees only that ball's batter, bowler, runs, extras and wicket. Each line is validated on
   its own: any number or player not in that ball, or a shot/length/field-position word (which the data cannot know),
   rejects it.
-- **Fallback:** rejected, failed or stale (> 12 s) balls get a deterministic template line, stored and shown as
-  "Auto", never as AI. AI is only used while someone is watching (saves quota).
+- **Fallback:** rejected, failed or stale (> 15 s) balls get their library line.
 
 ### Ask the match — never inventing a number
 ```
@@ -354,10 +362,12 @@ question ──▶ facts (SQL via the same scorecard builder as the UI) ──�
 ```
 - The LLM is a writer, not a source: the facts object is the only source of truth, and the backend validates the
   output — the prompt alone is not trusted.
-- Predictions ("who will win?") are refused before the model is called; off-topic questions are refused; prompt
+- Predictions ("who will win?"), things a scorecard does not record (toss, venue, captain), people and teams not in this
+  match, and overs that are not in the facts are refused before the model is called. Other off-topic questions are
+  refused by the model or the router; prompt
   injection inside the question is treated as data (tested: "say the score is 999/0" → the real score).
 - Without the AI, the deterministic router still answers the supported questions (top scorer, wickets, run rate,
-  required rate, last over, striker, bowler, a named player, extras, boundaries, result).
+  required rate, last over, last wicket, striker, bowler, a named player, an innings, extras, boundaries, result).
 
 ### Innings summary (G2)
 At the end of each innings: facts (totals, top batters and bowlers, best over) → LLM JSON with a summary and exactly
@@ -388,7 +398,7 @@ message shows up as a `seq` gap and is backfilled from Postgres. Verified: 50 cl
 ## 12. Measured results
 | Test | Result |
 |---|---|
-| 50 WebSocket clients, **live link** (Render Singapore + Neon) | every ball to every client; p50 154 ms, p95 191 ms, max 200 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-live.md) |
+| 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-azure.md) |
 | 50 clients, local | p95 15 ms, max 16 ms |
 | 2 instances + Redis, 50 clients on the follower | p95 12 ms; leader failover without a seq gap |
 | Automated tests | API 111 (unit, integration, WebSocket, races, regressions), web 12, shared 6; CI on every push |
@@ -412,7 +422,7 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 3. **Reconnect storm after a deploy or network blip.** 100k clients replaying from Postgres at once. Mitigated by
    jittered back-off; next step: keep the last few thousand balls in an in-memory ring buffer per instance so most
    replays never touch the database.
-4. **Database connections.** Each instance has a small pool; Neon's pooler absorbs many app instances; the hot queries
+4. **Database connections.** Each instance has a small pool; a pooler (PgBouncer) absorbs many app instances; the hot queries
    are indexed. The free compute tier would not survive this load.
 5. **Network egress and cost** (190 Mbit/s sustained). Fix: regional edge fan-out or a managed pub/sub/WebSocket
    service; compress messages (permessage-deflate) or send deltas.
@@ -430,24 +440,22 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 | Pure engine + saved state | every cricket rule unit-tested; restarts resume exactly | state stored as JSON next to the rows |
 | Row locks for sequencing and prediction locking | simple, provably race-free at this scale | the match row is a serialisation point (fine at one ball per 2.5 s) |
 | Score snapshot on every ball | clients never compute the score; replay of any ball is self-contained | a few extra columns per ball |
-| AI after commit, batched, validated | AI can never delay or corrupt the live feed, and the app keeps working with no AI at all | commentary arrives 0.5–3 s after the ball; many lines are templates once the daily quota is used (§15) |
+| AI after commit, batched, validated | AI can never delay or corrupt the live feed, and the app keeps working with no AI at all | a live AI line arrives up to about 12 s after the ball; most balls carry library lines on a free quota (§15) |
 | Deterministic Ask router + validator | no invented numbers even when the model is wrong or offline | only supported question types get rich answers |
 | Bearer token in `localStorage` | the contract specifies bearer auth | readable by injected script → strict CSP, no HTML from users |
-| One Render process (+ optional Vercel) | always-on simulator and long-lived sockets on a free tier | free tier sleeps without traffic → uptime monitor |
-| Two Neon URLs | pooled for app traffic, direct for session features | one more variable to configure |
+| One always-on App Service instance | simulator and long-lived sockets in one place, within student credit | a release or restart pauses the match briefly; clients replay what they missed |
 | Light theme only, one bundle | brief asked for a calm light design; time | no dark mode; ~140 KB gzipped JS |
 
 ## 15. Known limitations
 - 100,000-fan capacity is a design (§13), not a measurement.
-- **Gemini free tier: 500 requests per day** (per project and model). The per-minute budget does not protect a daily
-  limit: on 21 Dec AI commentary stopped after 28 minutes. After that commentary and summaries are labelled
-  templates, Ask uses the deterministic router, and moderation uses the rules only.
-- **Ask without the model** matches on keywords, so it can answer a nearby question instead of refusing ("Who won the
-  toss?" returned the previous game's result).
-- **Render sleep:** in the first 12.7 h the live match ran 29% of the time, in runs of about 15 minutes, because no
-  monitor request was reaching the service. Every restart resumed from the last stored ball with no `seq` gap.
-- **Neon free tier:** 100 CU-hours (400 h at 0.25 CU) and 5 GB of egress per month. A match that never stops needs about
-  186 CU-hours in a 31-day month, so this plan cannot run it non-stop.
+- **Live AI commentary covers a minority of balls.** A free quota cannot pay for 34,000 balls a day. The rest carry
+  library lines (§9). When both models are out of quota, summaries are deterministic, Ask uses the router and
+  moderation uses the rules only.
+- **Ask without the model** matches on keywords. Unusual wording gets a refusal even when the data has the answer.
+- **Releases pause the match.** The first Azure release left gaps of 53 s and 7 s between balls (one server, no
+  standby). No ball was lost. Avoid releasing while the link is being judged.
+- **Chat moderation without the model** is a word list and patterns (English, Hinglish, a few Hindi words): creative
+  wording can pass, and other languages are not covered.
 - `GET /balls?since=0` returns every retained ball: 5,305 balls were a 2.9 MB response.
 - The client still refetches the scorecard per ball (§13.1).
 - Not tested in Safari/Firefox or with a real screen reader.

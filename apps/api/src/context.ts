@@ -12,6 +12,7 @@ import { LeaderLock } from './events/leader.js';
 import { OutboxRelay } from './events/outbox.js';
 import { authMiddleware, type AuthGuards } from './middleware/auth.js';
 import { MemoryRateLimiter, RedisRateLimiter, type RateLimiter } from './middleware/rate-limit.js';
+import { AiBudget } from './modules/ai/budget.js';
 import { CommentaryService } from './modules/ai/commentary.js';
 import { MockProvider } from './modules/ai/mock-provider.js';
 import { ModerationService } from './modules/ai/moderation.js';
@@ -58,15 +59,17 @@ export interface Context {
 }
 
 export interface ContextOverrides {
-  aiProvider?: LlmProvider | null;
+  aiProvider?: LlmProvider | LlmProvider[] | null;
   rng?: Rng;
   logger?: Logger;
 }
 
-function buildProvider(env: Env): LlmProvider | null {
+function buildProvider(env: Env): LlmProvider | LlmProvider[] | null {
   switch (env.AI_PROVIDER) {
     case 'openai_compatible':
-      return new OpenAICompatibleProvider(env.AI_BASE_URL!, env.AI_API_KEY!, env.AI_MODEL!);
+      return [env.AI_MODEL!, env.AI_FALLBACK_MODEL]
+        .filter((m): m is string => Boolean(m))
+        .map((model) => new OpenAICompatibleProvider(env.AI_BASE_URL!, env.AI_API_KEY!, model));
     case 'mock':
       return new MockProvider();
     default:
@@ -101,7 +104,21 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
   const kickRelay = () => relay.kick();
 
   const provider = overrides.aiProvider !== undefined ? overrides.aiProvider : buildProvider(env);
-  const ai = new AiClient(provider, { timeoutMs: env.AI_TIMEOUT_MS, maxRetries: env.AI_MAX_RETRIES, maxRpm: env.AI_MAX_RPM }, log);
+  const budget = new AiBudget(
+    db,
+    {
+      dailyRequests: env.AI_DAILY_REQUESTS * (provider ? [provider].flat().length : 0),
+      reserve: env.AI_DAILY_RESERVE,
+      matchOvers: env.MATCH_OVERS,
+      ballIntervalMs: env.BALL_INTERVAL_MS,
+    },
+    (err) => log.warn({ err }, 'ai usage could not be recorded'),
+  );
+  const ai = new AiClient(
+    provider,
+    { timeoutMs: env.AI_TIMEOUT_MS, maxRetries: env.AI_MAX_RETRIES, maxRpm: env.AI_MAX_RPM, onRequest: (usage) => budget.record(usage) },
+    log,
+  );
   const moderation = new ModerationService(ai);
 
   const hub = new WsHub(db, bus, log, {
@@ -131,6 +148,8 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
   const commentary = new CommentaryService(db, ai, log, {
     onlyWithViewers: env.AI_COMMENTARY_ONLY_WITH_VIEWERS,
     hasViewers: (m) => hub.viewers(m) > 0 || remoteViewers.has(m),
+    batchWaitMs: env.AI_COMMENTARY_BATCH_WAIT_MS,
+    withinBudget: (ball) => budget.allowCommentary(ball),
     onWritten: kickRelay,
   });
   const summaries = new SummaryService(db, ai, log, kickRelay);

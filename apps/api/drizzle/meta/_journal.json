@@ -15,6 +15,13 @@
       "when": 1797838934808,
       "tag": "0001_balls_innings_lookup_index",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797920733611,
+      "tag": "0002_ai_usage",
+      "breakpoints": true
     }
   ]
 }

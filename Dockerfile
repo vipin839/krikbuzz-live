@@ -26,6 +26,7 @@ RUN pnpm install --frozen-lockfile --prod --filter "@krikbuzz/api..."
 FROM node:22-slim AS runtime
 ENV NODE_ENV=production \
     PORT=8080 \
+    AI_FALLBACK_MODEL=gemini-3.1-flash-lite \
     WEB_DIST_DIR=/app/apps/web/dist
 WORKDIR /app
 COPY --from=prod-deps /app/node_modules ./node_modules

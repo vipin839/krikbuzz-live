@@ -31,6 +31,37 @@ describe('moderation rules', () => {
     'go back to your country, you people ruin everything',
     'all women fans should shut up and leave',
     'send nudes',
+    'you are a useless idiot',
+    'you are an idiot!',
+    'You are such a stupid idiot!!!',
+    'you idiot',
+    "you're pathetic",
+    'u are a complete and utter moron',
+    'you are nothing but a loser',
+    'you are the biggest clown here',
+    'you are idiooooot',
+    'all falcons fans are idiots',
+    'shut up idiot',
+    'shut up!',
+    'nobody here likes you',
+    'i hate you',
+    'tu gadha hai',
+    'tum pagal ho kya',
+    'ullu ka pattha',
+    'saale kutte',
+    'तू चूतिया है',
+    'fu\u200bck off',
+    'you are a joke',
+    'you filthy pig',
+    'you are a piece of trash',
+    'i will beat you up',
+    'ur mom is ugly',
+    'cyclones fans are a bunch of losers',
+    'you are d u m b',
+    'you are st*pid',
+    'shut the hell up',
+    'idiot',
+    'You’re an idiot',
   ])('blocks %s', (t) => {
     expect(moderateByRules(t)?.allowed).toBe(false);
   });
@@ -51,6 +82,29 @@ describe('moderation rules', () => {
     'Randiv to bowl the next over?',
     'women cricket is growing so fast, love it',
     'is he going back to his home ground next week?',
+    'you are right, that was stupid bowling',
+    'you are not an idiot, relax',
+    'did you see that stupid run out',
+    'that six shut up the crowd',
+    'are you watching these clowns field lol',
+    'you are so lucky to be at the game',
+    'you guys are awesome',
+    'what a useless over',
+    'I hate rain delays, you know',
+    'fans are loving this!',
+    'yaar kya shot tha',
+    'you were right about the pathetic fielding',
+    'FOUR!!! come on you beauty',
+    'fans are mental about this game',
+    'is that a joke umpire',
+    'What an idiot shot, but we love it',
+    'your bowling plan was stupid',
+    'they will beat you',
+    'Falcons are useless at chasing',
+    'you are killing it Rathore',
+    'i m so happy we won',
+    '***',
+    'a b c d',
   ])('allows %s', (t) => {
     expect(moderateByRules(t)).toBeNull();
   });
@@ -115,6 +169,50 @@ describe('ask the match grounding', () => {
     expect(routeIntent('what is the weather in Pune', facts).draft).toBeNull();
     expect(routeIntent('How is Rao batting?', facts)).toMatchObject({ intent: 'player', draft: expect.stringContaining('41 off 28') });
   });
+  it.each([
+    'Who won the toss?',
+    'How many sixes has Virat Kohli hit?',
+    'how many sixes has virat kohli hit',
+    "What is Kohli's score?",
+    'did steve smith score a fifty',
+    'What is the score of India vs Australia?',
+    'what happened in the 3rd over',
+    'what was the score after 5 overs?',
+    'Which stadium is this?',
+    'who is the captain',
+    'how old is Rao',
+    'who was man of the match',
+  ])('refuses what is not in the data: %s', (q) => {
+    expect(routeIntent(q, facts)).toEqual({ intent: 'unavailable', draft: null });
+  });
+
+  it.each([
+    ['How many sixes has Rao hit?', 'player'],
+    ['how many runs has kabir rao scored', 'player'],
+    ['What is the highest score', 'top_scorer'],
+    ['How many sixes have been hit?', 'boundaries'],
+    ['how many sixes have they hit', 'boundaries'],
+    ['Has anyone hit a six?', null],
+    ['What Is The Current Score?', 'score'],
+    ['what is the score', 'score'],
+    ["What's the score of Konkan Cyclones?", 'innings'],
+    ['Thar Falcons score?', 'innings'],
+    ['who won the last game', 'result'],
+    ['who is bowling', 'bowler'],
+    ['Who hit the most sixes?', null],
+    ['did anyone score a century?', null],
+    ['how many overs left', null],
+    ['how many no balls did Cyclones bowl', null],
+    ['Can Falcons win?', 'prediction'],
+    ['Who has taken the most wickets?', 'best_bowler'],
+    ['who got out last?', 'last_wicket'],
+    ['How many extras?', 'extras'],
+    ['What is the Required Run Rate?', 'required'],
+    ['how many overs have been bowled', 'overs'],
+  ])('still answers: %s', (q, intent) => {
+    expect(routeIntent(q, facts).intent).toBe(intent);
+  });
+
   it('validator rejects numbers and players not present in the facts', () => {
     expect(validateAnswer('Kabir Rao has 41 runs from 28 balls.', facts, 'q')).toBe(true);
     expect(validateAnswer('Kabir Rao has 45 runs.', facts, 'q')).toBe(false);

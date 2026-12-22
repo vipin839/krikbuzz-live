@@ -29,14 +29,34 @@ const STEMS = [
 const EXACT = new Set(['randi', 'randiya', 'sht', 'fu', 'bsdk', 'mf', 'stfu', 'kys', 'lund', 'rape', 'rapist', 'shit', 'dick', 'prick', 'twat', 'wanker', 'nigger', 'niggers', 'nigga', 'niggas']);
 const THREATS = [
   /\b(i('?ll| will| am going to|'?m going to|'?m gonna| gonna)|we('?ll| will))\s+(kill|murder|rape|stab|shoot|hurt|beat up|find)\s+(you|u|him|her|them|ur|your)\b/,
+  /\b(beat|smash|mess) (you|u) up\b/,
   /\bkill\s+(your ?self|urself|yourselves)\b/,
   /\bi know where (you|u) live\b/,
   /\bwatch your back\b/,
   /\b(hope|wish) (you|u|your (family|mother|mom|kids?)) (die|dies|get hurt)\b/,
 ];
-// Abuse aimed at another fan ("you are stupid") — insults about players' cricket are banter and pass.
-const TARGETED_INSULT =
-  /\b(you|u|ur|you're|youre|you are|u r)\s+(are\s+|r\s+)?(a\s+|an\s+|so\s+|such\s+an?\s+|really\s+|total\s+|complete\s+)*(stupid|idiot|moron|dumb|retard|loser|worthless|pathetic|useless piece|brainless)\b/;
+// Abuse aimed at another fan ("you are a useless idiot"). Insults about play ("stupid fielding") are banter and pass,
+// so an insult only counts when it is attached to "you", to a group of fans, or thrown at someone directly.
+const NOUN = '(idiots?|morons?|imbeciles?|losers?|clowns?|fools?|scum|trash|garbage|rubbish|pigs?|donkeys?|jokers?|jokes?|noobs?|cowards?|dumbos?|dimwits?|creeps?|freaks?|psychos?|waste of (space|oxygen|time))';
+const ADJ = '(stupid|dumb|worthless|pathetic|useless|brainless|disgusting|ugly|clueless|retarded|braindead|brain dead)';
+const YOU_ARE = "(you|u|ya|ur|your|youre|you're|you are|u r|you r|you all are|you guys are)( are| r|re)?";
+const FILLER = '( (a|an|the|so|such|such an?|bunch of|pack of|piece of|noob|filthy|dirty|just|really|very|totally|total|complete|completely|utter|utterly|and|absolute|absolutely|bloody|damn|big|huge|biggest|old|little|fat|lazy|most|nothing but|as|always|still|' + ADJ.slice(1, -1) + '))*';
+const TARGETED_INSULT = [
+  new RegExp(`\\b${YOU_ARE}${FILLER} ${NOUN}\\b`),
+  // "you are stupid" but not "you stupid?-like talk about play": the adjective must describe "you"
+  new RegExp(`\\b(you|u|you guys|you all)( are|re|'re| r)${FILLER} ${ADJ}\\b`),
+  /\b(youre|you're|ur)( so| really| just| very| totally)* (stupid|dumb|worthless|pathetic|useless|brainless|disgusting|ugly|clueless)\b/,
+  new RegExp(`\\b(fans?|supporters?|people|everyone here|all of (you|u))( here)? (are|r)${FILLER} (${NOUN.slice(1, -1)}|${ADJ.slice(1, -1)})\\b`),
+  /\b(ur|your|you're) (mom|mum|mother|sister|family|wife) (is|are)\b/,
+  new RegExp(`^${NOUN}$`),
+  /^(oh |just |please |pls |hey )*shut up\b|\bshut the \w+ up\b|\bshut up (you|u|idiot|loser|moron|fool|clown)\b|\bshut (your|ur) (mouth|trap|face)\b/,
+  /\b(no ?one|nobody)( here| in this chat)? (likes|wants|cares about|asked) (you|u)\b|\b(i|we)( all)? hate (you|u)\b|\bgo to hell\b|\b(you|u) suck\b|\bget lost (you|u|idiot|loser)\b/,
+];
+/** Hinglish insults ("tu gadha hai", "ullu ka pattha"). */
+const HINGLISH_INSULT =
+  /\b(tu|tum|tere|teri|tujhe|aap|you|u|abe|oye|saale?|sala)( \w+){0,2} (pagal|gadh[ae]|kutt[aei]|kamin[aei]|bewa?koof|bevkoof|nalayak|suar|haramkhor|chapri|nalla|gawar)\b|\bullu k[aei] patt?h[ae]\b|\b(chup kar|chup be|chup baith)\b|\bsaale? (kutt|kamin|gadh)\w*/;
+/** The words the token list below cannot see because it reads Latin letters only. */
+const DEVANAGARI_ABUSE = /मादरचोद|बहनचोद|भोसड़|भोसड|चूतिय|चुतिय|गांडू|रंडी|हरामी|हरामज़ाद|कुत्ते|कमीने|तेरी माँ की|तेरी मां की/;
 // Common Hindi/Hinglish abuse phrases that the word list cannot see token by token.
 const HINDI_ABUSE = /\b(teri|tere|tera)\s+(maa|ma|mummy|behen|bhen|baap)\s+(ki|ka|ko)\b|\b(maa|behen)\s+(ki|ka)\s+(aankh|chut|lund)\b/;
 // Clear-cut hate and sexual solicitation, so they are blocked even while the AI layer is unavailable.
@@ -54,7 +74,25 @@ export function normalise(text: string): string {
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\p{Cf}/gu, '') // invisible characters used to split words
+    .replace(/[‘’`]/g, "'")
+    .replace(/!+(?![a-z])/g, ' ') // punctuation, not a letter
     .replace(/[013457@$!]/g, (c) => LEET[c] ?? c);
+}
+
+/** "idiot!!!" must stay "idiot", "sh!t" must become "shit"; long repeats ("idiooot") are shortened by `flatten`. */
+const flatten = (t: string) => t.replace(/([a-z])\1{2,}/g, '$1').replace(/[^a-z']+/g, ' ').trim();
+
+/** Words people mask ("st*pid") or spell out ("d u m b"). */
+const MASKABLE = ['stupid', 'idiot', 'idiots', 'moron', 'loser', 'dumb', 'useless', 'pathetic', 'trash'];
+function unmask(t: string): string {
+  return t
+    .replace(/[a-z*#]+/g, (w) => {
+      if (!/[*#]/.test(w) || !/[a-z]/.test(w)) return w;
+      const re = new RegExp(`^${w.replace(/[*#]/g, '[a-z]')}$`);
+      return MASKABLE.find((m) => re.test(m)) ?? w;
+    })
+    .replace(/\b[a-z](?: [a-z]\b){3,}/g, (run) => run.replaceAll(' ', ''));
 }
 
 const squeeze = (t: string) => t.replace(/(.)\1+/g, '$1');
@@ -82,7 +120,9 @@ export function moderateByRules(text: string): ModerationResult | null {
   for (const re of THREATS) {
     if (re.test(norm)) return { allowed: false, category: 'threat', reason: 'Threats are not allowed', checkedBy: 'rules' };
   }
-  if (TARGETED_INSULT.test(norm)) {
+  const flat = flatten(norm);
+  const clear = flatten(unmask(norm));
+  if (TARGETED_INSULT.some((re) => re.test(flat) || re.test(clear)) || HINGLISH_INSULT.test(flat)) {
     return { allowed: false, category: 'harassment', reason: 'Insults aimed at other fans are not allowed', checkedBy: 'rules' };
   }
   if (HATE.test(norm)) {
@@ -91,7 +131,7 @@ export function moderateByRules(text: string): ModerationResult | null {
   if (SEXUAL.test(norm)) {
     return { allowed: false, category: 'sexual', reason: 'Sexual content is not allowed', checkedBy: 'rules' };
   }
-  if (HINDI_ABUSE.test(norm)) {
+  if (HINDI_ABUSE.test(norm) || DEVANAGARI_ABUSE.test(text)) {
     return { allowed: false, category: 'profanity', reason: 'Abusive language is not allowed', checkedBy: 'rules' };
   }
   if (LINK.test(text.toLowerCase())) {

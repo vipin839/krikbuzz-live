@@ -1,0 +1,132 @@
+{
+  "dot": [
+    "{bowl} bowls to {bat} and it is a dot ball.",
+    "{bat} is kept quiet by the delivery from {bowl}.",
+    "A scoreless exchange between {bowl} and {bat}.",
+    "Nothing doing for {bat} facing the bowling of {bowl}.",
+    "{bowl} tests {bat} and finds no reward this time.",
+    "The scoreboard stays idle with {bat} facing {bowl}.",
+    "{bat} cannot find a way through against {bowl}.",
+    "Excellent control shown by {bowl} to {bat}.",
+    "{bowl} ensures {bat} adds nothing to the tally.",
+    "The duel between {bat} and {bowl} results in nothing.",
+    "{bowl} keeps the pressure firmly on {bat}.",
+    "Not a single run for {bat} from {bowl}.",
+    "Everything stays the same as {bowl} bowls to {bat}."
+  ],
+  "one": [
+    "{bat} rotates the strike with a single.",
+    "{bat} calls through for one run.",
+    "Just the single there for {bat}.",
+    "They settle for a single from {bat}.",
+    "{bat} picks up one run here.",
+    "{bat} nudges the total forward by one.",
+    "A solitary run recorded by {bat}.",
+    "{bat} secures a single to the tally.",
+    "One run comes the way of {bat}.",
+    "{bat} moves the scoreboard with one.",
+    "It is a single for {bat}.",
+    "A single is taken by {bat}.",
+    "One run gained by {bat}."
+  ],
+  "two": [
+    "{bat} picks up a pair of runs here.",
+    "A couple of runs added by {bat}.",
+    "Two more to the total for {bat}.",
+    "{bat} manages to complete two runs.",
+    "Two runs secured by {bat} on this occasion.",
+    "There are two runs for {bat}.",
+    "A brace of runs for {bat}.",
+    "Two runs are taken by {bat}.",
+    "The pair is completed by {bat}."
+  ],
+  "three": [
+    "A fine three runs collected by {bat}.",
+    "Three more runs credited to {bat}.",
+    "The scoreboard moves as {bat} takes three.",
+    "Three runs to {bat}.",
+    "{bat} takes three.",
+    "They run three, credited to {bat}."
+  ],
+  "four": [
+    "Four runs added to the tally by {bat}.",
+    "The scoreboard moves along thanks to {bat}.",
+    "That is four runs beautifully struck by {bat}.",
+    "A magnificent four scored by {bat}.",
+    "That boundary will certainly please {bat}.",
+    "FOUR! {bat} finds the rope."
+  ],
+  "six": [
+    "Absolutely huge from {bat} indeed.",
+    "What a powerful display by {bat}.",
+    "The umpire signals six runs for {bat}.",
+    "Six more added to the tally for {bat}.",
+    "Tremendous hitting from {bat} results in six.",
+    "SIX! {bat} clears the rope."
+  ],
+  "wide": [
+    "That is a wide signal from the umpire for {bowl}.",
+    "The umpire penalizes {bowl} for that wide delivery.",
+    "A wide is signaled against {bowl} by the umpire.",
+    "The umpire decides that delivery from {bowl} is wide.",
+    "Trouble for {bowl} as the umpire signals a wide.",
+    "That delivery by {bowl} is ruled wide by the umpire.",
+    "The umpire deems that effort from {bowl} a wide.",
+    "A wide call goes against {bowl} from the umpire.",
+    "{bowl} concedes a wide according to the umpire.",
+    "The umpire indicates a wide ball for {bowl}."
+  ],
+  "no_ball": [
+    "It is a no-ball called against {bowl}.",
+    "The umpire penalizes {bowl} for an overstep.",
+    "An unfortunate foot fault by {bowl} there.",
+    "The official signals a no-ball against {bowl}.",
+    "{bowl} has unfortunately overstepped the crease.",
+    "A clear front foot no-ball from {bowl}."
+  ],
+  "bowled": [
+    "{bat} departs after being clean bowled by {bowl}.",
+    "The stumps are scattered as {bowl} removes {bat}.",
+    "{bowl} hits the target to send {bat} packing.",
+    "That is timber for {bowl} dismissing {bat}.",
+    "The bails are off after {bowl} clean bowls {bat}.",
+    "Bowled! {bowl} gets {bat}."
+  ],
+  "caught": [
+    "The combination of {bowl} and {fielder} accounts for {bat}.",
+    "{fielder} secures the catch to remove {bat} off {bowl}.",
+    "{bat} has to walk back thanks to {fielder} and {bowl}.",
+    "Sharp work by {fielder} brings an end to {bat} off {bowl}.",
+    "A fine catch by {fielder} sees {bat} fall to {bowl}.",
+    "{bowl} claims the scalp of {bat} caught by {fielder}.",
+    "Back to the pavilion for {bat} via {fielder} and {bowl}.",
+    "{fielder} pouches the ball to dismiss {bat} off {bowl}.",
+    "Great work by {fielder} sends {bat} packing off {bowl}.",
+    "Caught! {fielder} takes it and {bowl} has {bat}."
+  ],
+  "lbw": [
+    "{bat} is adjudged lbw after a delivery from {bowl}.",
+    "That is out lbw as {bowl} gets the better of {bat}.",
+    "The umpire raises the finger for {bat} against {bowl}.",
+    "A massive appeal from {bowl} sends {bat} packing lbw.",
+    "The decision is lbw and {bat} must depart off {bowl}.",
+    "Lbw! {bowl} gets {bat}."
+  ],
+  "run_out": [
+    "Run out! {bat} has to go.",
+    "{bat} does not make it back and is run out.",
+    "That is a run out, and {bat} departs.",
+    "Run out: the end of the innings for {bat}.",
+    "{bat} is run out and has to walk back."
+  ],
+  "stumped": [
+    "{fielder} whips the bails off to remove {bat} off {bowl}.",
+    "{bat} is left stranded as {fielder} collects off {bowl}.",
+    "Sharp work by {fielder} brings the downfall of {bat} for {bowl}.",
+    "Crucial breakthrough for {bowl} thanks to {fielder} dismissing {bat}.",
+    "{fielder} claims the scalp of {bat} off the delivery from {bowl}.",
+    "That is out as {fielder} stumps {bat} off {bowl}.",
+    "A fine piece of glovework by {fielder} ends {bat} off {bowl}.",
+    "Stumped! {fielder} finishes it off and {bowl} has {bat}."
+  ]
+}

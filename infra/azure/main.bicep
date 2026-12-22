@@ -1,5 +1,5 @@
-// Krikbuzz Live on Azure: one always-on container (web app + API + WebSocket + simulator) and PostgreSQL.
-// Deployed by setup.sh. Sizes are the smallest that never sleep, chosen to fit Azure for Students credit.
+// Krikbuzz Live on Azure: one always-on container (web app + API + WebSocket + simulator).
+// Deployed by setup.sh after db.bicep. B1 is the smallest size that never sleeps.
 targetScope = 'resourceGroup'
 
 @description('Region for every resource. Student subscriptions only allow some regions.')
@@ -11,6 +11,8 @@ param appName string
 @description('Container image, for example ghcr.io/owner/repo:tag')
 param image string
 
+@description('PostgreSQL host created by db.bicep')
+param dbHost string
 @secure()
 param dbPassword string
 @secure()
@@ -25,41 +27,11 @@ param demoFanPassword string
 @description('Exact subject of the GitHub Actions token that may deploy (repository + environment).')
 param githubSubject string
 
-var dbAdmin = 'krikbuzz'
-var dbName = 'krikbuzz'
-// Tied to the region so that a retry elsewhere never collides with a half-created server.
-var suffix = uniqueString(resourceGroup().id, location)
 // Built-in role: manage web apps, but not databases, networking or access.
 var websiteContributor = 'de139f84-1756-47ae-9be6-808fbbe84772'
 
-resource db 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
-  name: 'krikbuzz-db-${suffix}'
-  location: location
-  // B1ms + 32 GB is also the size covered by the 12-month free allowance.
-  sku: { name: 'Standard_B1ms', tier: 'Burstable' }
-  properties: {
-    version: '16'
-    administratorLogin: dbAdmin
-    administratorLoginPassword: dbPassword
-    storage: { storageSizeGB: 32, autoGrow: 'Disabled' }
-    backup: { backupRetentionDays: 7, geoRedundantBackup: 'Disabled' }
-    highAvailability: { mode: 'Disabled' }
-  }
-
-  resource database 'databases' = {
-    name: dbName
-  }
-
-  // 0.0.0.0 is Azure's marker for "connections from inside Azure"; nothing else can reach the server.
-  resource fromAzure 'firewallRules' = {
-    name: 'AllowAzureServices'
-    properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
-    dependsOn: [database]
-  }
-}
-
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
-  name: 'krikbuzz-plan'
+  name: 'krikbuzz-plan-${uniqueString(resourceGroup().id, location)}'
   location: location
   kind: 'linux'
   sku: { name: 'B1', tier: 'Basic', capacity: 1 }
@@ -90,7 +62,7 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'PORT', value: '8080' }
         { name: 'LOG_LEVEL', value: 'info' }
         { name: 'TRUST_PROXY_HOPS', value: '1' }
-        { name: 'DATABASE_URL', value: 'postgres://${dbAdmin}:${dbPassword}@${db.properties.fullyQualifiedDomainName}:5432/${dbName}' }
+        { name: 'DATABASE_URL', value: 'postgres://krikbuzz:${dbPassword}@${dbHost}:5432/krikbuzz' }
         { name: 'DATABASE_SSL', value: 'true' }
         { name: 'BALL_RETENTION_HOURS', value: '24' }
         { name: 'JWT_SECRET', value: jwtSecret }
@@ -102,12 +74,12 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'AI_PROVIDER', value: empty(aiApiKey) ? 'none' : 'openai_compatible' }
         { name: 'AI_BASE_URL', value: 'https://generativelanguage.googleapis.com/v1beta/openai' }
         { name: 'AI_MODEL', value: 'gemini-3.5-flash-lite' }
+        { name: 'AI_FALLBACK_MODEL', value: 'gemini-3.1-flash-lite' }
         { name: 'AI_API_KEY', value: aiApiKey }
         { name: 'AI_MAX_RPM', value: '12' }
       ]
     }
   }
-  dependsOn: [db::database, db::fromAzure]
 
   resource logs 'config' = {
     name: 'logs'
@@ -120,7 +92,8 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
 // GitHub Actions signs in as this identity with a short-lived token, so no password is stored in GitHub.
 resource deployer 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: 'krikbuzz-deployer'
-  location: location
+  // Stays with the resource group, so trying another region for the servers never has to recreate it.
+  location: resourceGroup().location
 
   resource github 'federatedIdentityCredentials' = {
     name: 'github-actions'

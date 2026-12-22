@@ -103,6 +103,7 @@ export class SummaryService {
           json: true,
           priority: 'high',
           timeoutMs: 10_000,
+          usage: { kind: 'summary', matchId: inn.matchId, cycle: cycleNumber },
         });
         const parsed = schema.safeParse(parseJsonObject(raw));
         const asFacts = promptFacts as unknown as Parameters<typeof validateAnswer>[1];

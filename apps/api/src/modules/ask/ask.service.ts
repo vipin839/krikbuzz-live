@@ -30,7 +30,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const INTENTS: Intent[] = [
   {
     name: 'prediction',
-    test: /\b(who will win|will .* win|going to win|predict|forecast|chances?|probability|will (he|they|it)|next ball)\b/,
+    test: /\b(who will win|will .* win|going to win|predict|forecast|chances?|probability|can .* win|will (he|they|it)|next ball)\b/,
     answer: () => CANNOT_PREDICT,
   },
   {
@@ -58,6 +58,15 @@ const INTENTS: Intent[] = [
       f.last_completed_over
         ? `Over ${f.last_completed_over.over} (innings ${f.last_completed_over.innings}), bowled by ${f.last_completed_over.bowler}, went for ${plural(f.last_completed_over.runs, 'run')} with ${plural(f.last_completed_over.wickets, 'wicket')}: ${f.last_completed_over.deliveries.join(' ')}.`
         : 'No over has been completed yet in this innings.',
+  },
+  {
+    name: 'last_wicket',
+    test: /(last|latest|recent|previous) (wicket|dismissal|batter out|batsman out)|(got|was|is|who'?s) out (last|now|recently)|who (just )?(got|is) out\b|who was dismissed/,
+    answer: (f) => {
+      const cur = f.innings[f.innings.length - 1];
+      const w = cur?.wickets_fallen[cur.wickets_fallen.length - 1];
+      return w ? `${w.player} was the last batter out, at ${w.score}/${w.wicket} after ${w.overs} overs.` : 'No wicket has fallen yet in this innings.';
+    },
   },
   {
     name: 'striker',
@@ -114,7 +123,7 @@ const INTENTS: Intent[] = [
   },
   {
     name: 'extras',
-    test: /extras|wides?\b|no[- ]?balls?|byes/,
+    test: /\bextras?\b/,
     answer: (f) => (f.innings.length ? f.innings.map((i) => `${i.batting_team}: ${plural(i.extras, 'extra')}`).join('; ') + '.' : null),
   },
   {
@@ -148,12 +157,83 @@ function playerAnswer(q: string, facts: MatchFacts): string | null {
   return bits.length ? `${hit.name} (${hit.team}) — ${bits.join('; ')}.` : `${hit.name} has not batted or bowled yet in this game.`;
 }
 
+/** Things fans ask about that a scorecard does not record. Answering a nearby question instead would mislead. */
+const NOT_RECORDED =
+  /\b(toss|weather|rain|temperature|venue|stadium|ground|city|country|pitch|umpires?|referee|captains?|coach|crowd|attendance|tickets?|man of the match|player of the match|motm|injur\w*|age|old is|height|salary|married|wife|birthday|born|career|records?|history|ranking|world cup|ipl|season|tournament|points table|head to head|yesterday|tomorrow|last (week|month|year)|replay|drs|reviews? left|speed|fastest ball|partnership|power ?play|death overs|maidens?|hat-?trick|catch(es)? (dropped|taken)|dropped)\b/;
+/** Real teams and players are not in this demo match. */
+const OTHER_TEAMS =
+  /\b(india|pakistan|australia|england|new zealand|south africa|sri lanka|bangladesh|afghanistan|west indies|csk|rcb|kkr|srh|gt|lsg|kohli|dhoni|rohit sharma|bumrah|tendulkar|sachin|shubman|gill|rishabh|jadeja|hardik|pandya|siraj|shami|ashwin|super kings|royal challengers|mumbai indians|knight riders)\b/;
+const ORDINAL = 'first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth';
+
+/** The over a question names ("the 3rd over", "after 5 overs"), if any. Only the last completed over is in the facts. */
+function overAsked(q: string): number | null {
+  const m = new RegExp(`\\bover (?:number )?(\\d+)\\b|\\b(\\d+)(?:st|nd|rd|th) over\\b|\\b(${ORDINAL}) over\\b|\\bafter (\\d+) overs?\\b|\\b(?:first|last) (\\d+) overs\\b`).exec(q);
+  if (!m) return null;
+  return m[3] ? ORDINAL.split('|').indexOf(m[3]) + 1 : m[5] ? -1 : Number(m[1] ?? m[2] ?? m[4]);
+}
+
+/** Subjects that are not a person: "how many runs have they scored", "has anyone hit a six". */
+const NOT_A_PERSON = new Set(
+  'the a an this that they we you i it he she his her their our my your both each any anyone anybody someone somebody nobody everyone who which what all batters batter batsman batsmen bowler bowlers striker non team teams side sides match game innings current last first second in on of for by with been there now so far today yet already just only more most hit score scored runs run wickets wicket fours sixes boundaries balls overs over konkan thar cyclones falcons kon thr top best highest lowest leading other opening opener openers required run rate target total final latest live many much how when where why at crease strike extras wides summary please tell me current still ever since and or not to at off is are was were has have had did do does'.split(' '),
+);
+
+/** Someone named in the question who is not in this match ("How many sixes has Virat Kohli hit?"). */
+function namesStranger(question: string): boolean {
+  const known = new Set([...ALL_PLAYERS].flatMap((p) => p.toLowerCase().split(' ')));
+  const stranger = (w: string) => w.length > 2 && !known.has(w) && !NOT_A_PERSON.has(w);
+  // "has X hit", "did X Y score", "is X batting": whatever stands between the auxiliary and the verb is the subject.
+  const subject = /\b(?:has|have|did|does)\s+((?:[a-z.']+\s+){1,3}?)(?:hit|score|scored|take|taken|get|got|make|made|bowl|bowled|bat|play|conceded?|faced?)\b|\b(?:is|was)\s+((?:[a-z.']+\s+){1,3}?)(?:batting|bowling|playing|scoring|out)\b/.exec(question.toLowerCase());
+  if (subject && (subject[1] ?? subject[2])!.trim().split(/\s+/).some((w) => stranger(w.replace(/[.']s?$/g, '')))) return true;
+  // Two capitalised words in a row look like a full name, wherever they stand.
+  for (const m of question.matchAll(/\b([A-Z][a-z]+)\s+([A-Z][a-z]+)\b/g)) {
+    if (stranger(m[1]!.toLowerCase()) && stranger(m[2]!.toLowerCase())) return true;
+  }
+  // "What is Kohli's score?": a capitalised word inside the sentence that is neither cricket nor a player here.
+  const inside = question.trim().split(/\s+/).slice(1);
+  return inside.some((w) => /^[A-Z][a-z]{2,}/.test(w) && stranger(w.toLowerCase().replace(/'s|[^a-z]/g, '')));
+}
+
+/** "Falcons score", "first innings total": figures of a particular innings rather than of the live one. */
+function inningsAsked(q: string, f: MatchFacts): string | null {
+  const n = /\b(first|1st) innings\b/.test(q) ? 1 : /\b(second|2nd) innings\b/.test(q) ? 2 : null;
+  const team = f.match.teams.find((t) => t.toLowerCase().split(' ').some((w) => new RegExp(`\\b${w}\\b`).test(q)));
+  if (n === null && !team) return null;
+  const i = f.innings.find((x) => (n !== null ? x.innings === n : x.batting_team === team));
+  if (!i) return n !== null ? 'That innings has not started yet.' : `${team} have not batted yet in this game.`;
+  return `${i.batting_team}: ${i.runs}/${i.wickets} in ${i.overs} overs (run rate ${i.run_rate}).`;
+}
+
+/**
+ * Narrower than any prepared answer ("who hit the most sixes", "did anyone score a century"): only the model,
+ * reading the facts, may answer these. Without it they are refused, not answered with a nearby total.
+ */
+const TOO_SPECIFIC = /\b(century|centuries|hundred|fifty|fifties|most (sixes|fours|boundaries|dots?|extras)|wides?|no[- ]?balls?|byes|dot balls?)\b|\bovers? (are |is )?(left|remaining|to go)\b/;
+
+/** Intents that may name a player without being about that player's own figures. */
+const BEFORE_PLAYER = new Set(['prediction', 'top_scorer', 'best_bowler', 'last_over', 'last_wicket', 'striker', 'bowler']);
+
 export function routeIntent(question: string, facts: MatchFacts): { intent: string | null; draft: string | null } {
-  const q = question.toLowerCase();
-  for (const i of INTENTS) if (i.test.test(q)) return { intent: i.name, draft: i.answer(facts) };
+  const q = question.toLowerCase().replace(/[‘’`]/g, "'");
+  const hit = INTENTS.find((i) => i.test.test(q));
+  if (hit?.name === 'prediction') return { intent: hit.name, draft: hit.answer(facts) };
+  if (NOT_RECORDED.test(q) || OTHER_TEAMS.test(q) || namesStranger(question)) return { intent: 'unavailable', draft: null };
+  if (/\bballs? (are |is )?(left|remaining|to go)\b/.test(q) && facts.current?.target != null) {
+    return { intent: 'required', draft: INTENTS.find((i) => i.name === 'required')!.answer(facts) };
+  }
+  if (TOO_SPECIFIC.test(q)) return { intent: null, draft: null };
+  const over = overAsked(q);
+  if (over !== null) {
+    const known = facts.last_completed_over?.over === over;
+    return known ? { intent: 'last_over', draft: INTENTS.find((i) => i.name === 'last_over')!.answer(facts) } : { intent: 'unavailable', draft: null };
+  }
+  if (hit && BEFORE_PLAYER.has(hit.name)) return { intent: hit.name, draft: hit.answer(facts) };
   const player = playerAnswer(q, facts);
   if (player) return { intent: 'player', draft: player };
-  return { intent: null, draft: null };
+  if (hit && ['score', 'wickets', 'overs', 'run_rate'].includes(hit.name)) {
+    const innings = inningsAsked(q, facts);
+    if (innings) return { intent: 'innings', draft: innings };
+  }
+  return hit ? { intent: hit.name, draft: hit.answer(facts) } : { intent: null, draft: null };
 }
 
 /** Every number and every player name in the answer must come from the facts (or the question). */
@@ -195,6 +275,8 @@ export class AskService {
   async answer(question: string, facts: MatchFacts): Promise<AskResult> {
     const { intent, draft } = routeIntent(question, facts);
     if (intent === 'prediction') return { answer: CANNOT_PREDICT, source: 'rules', intent, grounded: true };
+    // Certain refusals never reach the model: it cannot be talked into guessing, and no quota is spent.
+    if (intent === 'unavailable') return { answer: NOT_AVAILABLE, source: 'rules', intent, grounded: true };
 
     if (this.ai.enabled) {
       try {

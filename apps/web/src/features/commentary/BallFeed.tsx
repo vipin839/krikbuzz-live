@@ -156,7 +156,7 @@ const BallRow = memo(function BallRow({ ball, fresh }: { ball: Ball; fresh: bool
             {ball.commentary}
             <span
               className="ml-2 align-middle text-2xs font-medium text-muted"
-              title={ball.commentarySource === 'ai' ? 'Written by AI from this ball’s data only' : 'Automatic line (AI not used for this ball)'}
+              title={ball.commentarySource === 'ai' ? 'Written by AI from this ball’s data only' : 'Written in advance for this kind of ball and filled in with its names'}
             >
               {ball.commentarySource === 'ai' ? 'AI' : 'Auto'}
             </span>
