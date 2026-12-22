@@ -22,6 +22,20 @@
       "when": 1797920733611,
       "tag": "0002_ai_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797922520860,
+      "tag": "0003_push",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797922521366,
+      "tag": "0004_remove_test_account",
+      "breakpoints": true
     }
   ]
 }

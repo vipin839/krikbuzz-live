@@ -284,3 +284,26 @@ export const aiUsage = pgTable(
   },
   (t) => [primaryKey({ columns: [t.day, t.kind, t.matchId, t.cycleNumber] })],
 );
+
+/** The server's Web Push identity (VAPID), created once on first start: see modules/push/push.service.ts. */
+export const pushKeys = pgTable('push_keys', {
+  id: smallint('id').primaryKey(),
+  publicKey: text('public_key').notNull(),
+  privateKey: text('private_key').notNull(),
+});
+
+/** One browser that asked for wicket alerts. Expires by itself: the demo match never ends, alerts should. */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    endpoint: text('endpoint').primaryKey(),
+    matchId: varchar('match_id', { length: 64 })
+      .notNull()
+      .references(() => matches.id),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [index('push_match_expiry_idx').on(t.matchId, t.expiresAt)],
+);
