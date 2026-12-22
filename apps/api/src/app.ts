@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { BUCKETS } from '@krikbuzz/shared';
 import type { Context } from './context.js';
 import { buildFacts } from './modules/ask/facts.js';
+import { isPushEndpoint } from './modules/push/push.service.js';
 import { toPublicUser } from './modules/auth/auth.service.js';
 import type { ForcedOutcome } from './simulator/engine.js';
 import { HttpError, notFound } from './utils/errors.js';
@@ -38,6 +39,12 @@ const predictionSchema = z.object({
 });
 const chatSchema = z.object({ text: z.string().max(2000) });
 const askSchema = z.object({ question: z.string().trim().min(2, 'Ask a question').max(300) });
+const endpointSchema = z.string().max(1000).refine(isPushEndpoint, 'not a browser push address');
+const pushSchema = z.object({
+  endpoint: endpointSchema,
+  // An uncompressed P-256 point (65 bytes) and a 16-byte secret, base64url: what every browser sends.
+  keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]{87}=?$/), auth: z.string().regex(/^[A-Za-z0-9_-]{22}(==)?$/) }),
+});
 const simulateSchema = z.object({
   outcome: z.enum(['dot', '1', '2', '3', '4', '6', 'wicket', 'wide', 'no_ball', 'bye', 'leg_bye']).optional(),
   count: intField.pipe(z.number().min(1).max(12)).default(1),
@@ -227,6 +234,25 @@ export function buildApp(ctx: Context): express.Express {
     res.json({ ...result, asOfSeq: summary.lastSeq });
   });
 
+  // ---- Wicket alerts (Web Push). No account needed: a subscription belongs to a browser. ----
+  api.get('/push/key', async (_req, res) => {
+    res.json({ publicKey: await ctx.push.publicKey() });
+  });
+
+  api.post('/matches/:id/push/subscribe', async (req, res) => {
+    await limit(ctx.limiters.push, clientIp(req), 'Too many requests, wait a minute');
+    const id = parse(matchIdParam, req.params.id);
+    const body = parse(pushSchema, req.body);
+    await ctx.matches.getRow(id);
+    res.status(201).json(await ctx.push.subscribe(id, body));
+  });
+
+  api.post('/push/unsubscribe', async (req, res) => {
+    await limit(ctx.limiters.push, clientIp(req), 'Too many requests, wait a minute');
+    await ctx.push.unsubscribe(parse(z.object({ endpoint: endpointSchema }), req.body).endpoint);
+    res.status(204).end();
+  });
+
   // ---- Admin ----
   api.post('/matches/:id/simulate', guards.requireAuth, guards.requireRole('admin'), async (req, res) => {
     const id = parse(matchIdParam, req.params.id);
@@ -256,6 +282,8 @@ export function buildApp(ctx: Context): express.Express {
     });
     app.use(express.static(webDir, { index: false, maxAge: '1h', setHeaders: (res, p) => {
       if (p.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      // A new release must reach installed apps at once.
+      if (p.endsWith('sw.js') || p.endsWith('.webmanifest')) res.setHeader('Cache-Control', 'no-cache');
     } }));
     app.get(/^\/(?!api\/|ws$).*/, (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');

@@ -23,6 +23,7 @@ import { AuthService } from './modules/auth/auth.service.js';
 import { ChatService } from './modules/chat/chat.service.js';
 import { MatchService } from './modules/matches/match.service.js';
 import { PredictionService } from './modules/predictions/prediction.service.js';
+import { PushService, type PushSender } from './modules/push/push.service.js';
 import type { Rng } from './simulator/engine.js';
 import { BallPipeline, SimulatorRunner } from './simulator/pipeline.js';
 import { DEMO_MATCH_ID, SimulatorService, ensureDemoMatch, pruneBalls } from './simulator/service.js';
@@ -47,6 +48,7 @@ export interface Context {
   moderation: ModerationService;
   commentary: CommentaryService;
   summaries: SummaryService;
+  push: PushService;
   ask: AskService;
   chat: ChatService;
   relay: OutboxRelay;
@@ -54,13 +56,14 @@ export interface Context {
   pipeline: BallPipeline;
   runner: SimulatorRunner;
   leader: LeaderLock;
-  limiters: { login: RateLimiter; loginIp: RateLimiter; signup: RateLimiter; ask: RateLimiter };
+  limiters: { login: RateLimiter; loginIp: RateLimiter; signup: RateLimiter; ask: RateLimiter; push: RateLimiter };
   close(): Promise<void>;
 }
 
 export interface ContextOverrides {
   aiProvider?: LlmProvider | LlmProvider[] | null;
   rng?: Rng;
+  pushSender?: PushSender;
   logger?: Logger;
 }
 
@@ -155,7 +158,8 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
   const summaries = new SummaryService(db, ai, log, kickRelay);
   const ask = new AskService(ai, log);
   const chat = new ChatService(db, limiter('chat', env.CHAT_RATE_LIMIT, env.CHAT_RATE_WINDOW_MS), moderation, kickRelay);
-  const pipeline = new BallPipeline(sim, { kickRelay, predictions, commentary, summaries, log });
+  const push = new PushService(db, log, overrides.pushSender);
+  const pipeline = new BallPipeline(sim, { kickRelay, predictions, commentary, summaries, push, log });
   const runner = new SimulatorRunner(pipeline, DEMO_MATCH_ID, env.BALL_INTERVAL_MS, log);
 
   let maintenance: NodeJS.Timeout | null = null;
@@ -220,6 +224,7 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
     moderation,
     commentary,
     summaries,
+    push,
     ask,
     chat,
     relay,
@@ -232,6 +237,7 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
       loginIp: limiter('login-ip', 100, 60_000),
       signup: limiter('signup', 200, 10 * 60_000),
       ask: limiter('ask', 20, 60_000),
+      push: limiter('push', 60, 60_000),
     },
     close,
   };

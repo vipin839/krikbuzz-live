@@ -40,7 +40,7 @@ is about 40,000 requests a second on the API and database. I would put those fig
 single Node process, then everyone reconnecting at once after a deploy."
 
 **Be honest:** I tested 50 clients on the live link (p95 191 ms). The 100,000 answer is reasoning, not a measurement.
-Details: ARCHITECTURE.md §13.
+Details: ARCHITECTURE.md §14.
 
 ## Likely questions about the build
 
@@ -53,6 +53,9 @@ Details: ARCHITECTURE.md §13.
 | Two servers: who bowls? | One holds a Postgres advisory lock. If it dies, the lock is released and the other takes over. | `events/leader.ts` |
 | How is admin enforced? | On the server, loading the user on every request. Signup always creates a fan. | `middleware/auth.ts` |
 | Why native `ws`, not Socket.IO? | The brief fixes a plain JSON protocol at `/ws`. | `docs/decisions/` |
+| What works offline? | The score and scorecard, saved on the device and shown with the time they were saved. API answers are not in the service worker's cache. | `apps/web/src/lib/offline.ts`, `apps/web/pwa/sw.js` |
+| Can a slow push service delay a ball? | No. Alerts start after the ball is saved and nothing waits for them; a test proves it. | `modules/push/push.service.ts` |
+| Does voice skip the AI checks? | No. Speech becomes text, then it is a normal question. | `apps/web/src/features/ask/useVoice.ts` |
 | Which overs count? | Legal balls only. Wides and no-balls add runs but not balls. | `simulator/engine.ts` |
 
 Paths without a prefix are under `apps/api/src/`.
@@ -76,4 +79,5 @@ Paths without a prefix are under `apps/api/src/`.
 ## Practise before the call
 - [ ] Draw the path of one ball from memory: simulator → Postgres → outbox → bus → hub → browser.
 - [ ] Turn Wi-Fi off for 20 seconds on the live page, turn it on, and explain what happens.
+- [ ] Show the bonus: turn on alerts, log in as admin elsewhere and force a wicket; then airplane mode and reload; then ask by voice.
 - [ ] Open each file above and explain its main function in your own words.

@@ -1,6 +1,7 @@
 import type { Logger } from '../utils/logger.js';
 import type { CommentaryService } from '../modules/ai/commentary.js';
 import type { SummaryService } from '../modules/ai/summary.js';
+import type { PushService } from '../modules/push/push.service.js';
 import type { PredictionService } from '../modules/predictions/prediction.service.js';
 import type { ForcedOutcome } from './engine.js';
 import type { BowlOutcome, SimulatorService } from './service.js';
@@ -17,6 +18,7 @@ export class BallPipeline {
       predictions: PredictionService;
       commentary: CommentaryService;
       summaries: SummaryService;
+      push: PushService;
       log: Logger;
     },
   ) {}
@@ -25,6 +27,9 @@ export class BallPipeline {
     const out = await this.sim.bowlNext(matchId, forced);
     this.deps.kickRelay(); // publish the ball now
     this.deps.commentary.enqueue(out.ball); // AI line follows later as its own message
+    if (out.ball.wicket) {
+      void this.deps.push.notifyWicket(out.ball).catch((err) => this.deps.log.warn({ err }, 'wicket alerts failed'));
+    }
     if (out.completedOverId !== null) {
       void this.deps.predictions
         .scoreOver(out.completedOverId)

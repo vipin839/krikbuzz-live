@@ -23,7 +23,9 @@ and answered live. Longest gap between balls since the first release: 2.64 s (li
 |---|---|
 | G1 Two instances with Redis | works in tests with two servers; the live link runs one |
 | G2 Innings summary, 3 highlights | live |
-| Push for wickets, offline scorecard, voice Ask (up to +30, total capped at 100) | not built |
+| Offline scorecard (installable app) | built; checked in a real browser: offline reload, honest "saved at" note, recovery |
+| Push for wickets | built; tested up to the browser's push service; a real phone still to be tried on the live link |
+| Voice Ask | built; tested with simulated speech; a real microphone still to be tried |
 
 ## Submission checklist
 | Item | State |

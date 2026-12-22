@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ChatMessage, InningsSummary, LeaderboardEntry, MatchSummary, Prediction, PredictionWindow, Scorecard } from '@krikbuzz/shared';
 import { api } from '../lib/api';
+import { withSavedCopy, type Saved } from '../lib/offline';
 import { useAuth } from '../stores/auth';
 
 export const keys = {
@@ -15,20 +16,31 @@ export const keys = {
 
 const enc = encodeURIComponent;
 
+/** These two work offline: they fall back to the copy on this device. */
+const SAVED_RETRY_MS = 10_000;
+const worksOffline = {
+  refetchOnReconnect: 'always',
+  // While showing a saved copy, keep looking for the server.
+  refetchInterval: (q: { state: { data?: unknown } }) => ((q.state.data as Saved<object> | undefined)?.savedAt ? SAVED_RETRY_MS : false),
+} as const;
+
 export function useMatch(id: string) {
   return useQuery({
     queryKey: keys.match(id),
-    queryFn: ({ signal }) => api<{ match: MatchSummary }>(`/matches/${enc(id)}`, { signal }).then((r) => r.match),
+    queryFn: ({ signal }) => withSavedCopy(`match.${id}`, () => api<{ match: MatchSummary }>(`/matches/${enc(id)}`, { signal }).then((r) => r.match)),
     staleTime: 60_000,
+    ...worksOffline,
   });
 }
 
 export function useScorecard(id: string) {
   return useQuery({
     queryKey: keys.scorecard(id),
-    queryFn: ({ signal }) => api<{ scorecard: Scorecard }>(`/matches/${enc(id)}/scorecard`, { signal }).then((r) => r.scorecard),
+    queryFn: ({ signal }) => 
+      withSavedCopy(`scorecard.${id}`, () => api<{ scorecard: Scorecard }>(`/matches/${enc(id)}/scorecard`, { signal }).then((r) => r.scorecard)),
     staleTime: 1_000,
     placeholderData: (prev) => prev,
+    ...worksOffline,
   });
 }
 

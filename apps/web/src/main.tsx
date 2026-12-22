@@ -7,6 +7,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { ErrorBoundary, RouteError } from './app/ErrorBoundary';
 import { AppShell } from './components/layout/AppShell';
 import { AuthPage } from './features/auth/AuthPage';
+import { registerServiceWorker } from './lib/offline';
 import { MatchLayout } from './routes/MatchLayout';
 import { AskView, ChatView, LeaderboardView, LiveView, NotFound, PredictView } from './routes/views';
 import { AuthProvider } from './stores/auth';
@@ -14,7 +15,11 @@ import { AuthProvider } from './stores/auth';
 const DesignSystem = lazy(() => import('./routes/DesignSystem'));
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 2, refetchOnWindowFocus: false } },
+  // 'always': without a connection a request fails at once with a clear message, instead of waiting silently.
+  defaultOptions: {
+    queries: { retry: 2, refetchOnWindowFocus: false, networkMode: 'always', refetchOnReconnect: true },
+    mutations: { networkMode: 'always' },
+  },
 });
 
 const router = createBrowserRouter([
@@ -48,6 +53,8 @@ const router = createBrowserRouter([
     ],
   },
 ]);
+
+registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

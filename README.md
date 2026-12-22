@@ -28,6 +28,9 @@ Or sign up — public signup always creates a fan.
 | M7 Product quality | ✅ | responsive 400/400 cells, axe 0 violations, Lighthouse 95 mobile / 100 desktop, loading/empty/error states |
 | G1 Redis 2-instance fan-out | ✅ (local) | 2 instances + Redis, 50 clients on the follower; leader failover without a seq gap |
 | G2 AI innings summary | ✅ | 3 highlights + summary per innings, validated against stored facts, deterministic fallback |
+| Bonus: installable app, offline scorecard | ✅ | reload without a connection shows the last score and full scorecard with the time they were saved; checked in Chromium |
+| Bonus: push alerts for wickets | ✅ (delivery to a real phone to be confirmed) | "Alerts" button; one alert per wicket, off the live path, ends after 30 minutes; server side and display tested separately |
+| Bonus: voice "Ask the match" | ✅ where the browser supports it | microphone button in Ask; same checks as a typed question; the answer is read aloud |
 | Live deployment | ✅ | Azure App Service + PostgreSQL (UAE North), always on; 50 clients on the live link: p95 211 ms, 10 reconnects gap-free ([report](docs/reports/ws-loadtest-azure.md)) |
 
 ## Stack
@@ -78,7 +81,8 @@ CI runs typecheck, all tests against Postgres and the production build on every 
 `GET /api/health` · `POST /api/auth/signup` · `POST /api/auth/login` · `GET /api/matches` ·
 `GET /api/matches/:id/balls?since=<seq>` · `POST /api/matches/:id/predictions` · `GET /api/matches/:id/leaderboard` ·
 `POST /api/matches/:id/chat` · `POST /api/matches/:id/ask` · `POST /api/matches/:id/simulate` (admin) ·
-WebSocket `/ws?matchId=<id>&since=<seq>`. Full request/response shapes and event types:
+WebSocket `/ws?matchId=<id>&since=<seq>`. Added for alerts: `GET /api/push/key` · `POST /api/matches/:id/push/subscribe` ·
+`POST /api/push/unsubscribe`. Full request/response shapes and event types:
 [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md).
 
 ## Documentation
@@ -92,7 +96,8 @@ WebSocket `/ws?matchId=<id>&since=<seq>`. Full request/response shapes and event
 
 ## Known limitations
 Free-tier LLM quota (most balls carry AI lines written in advance, labelled "Auto"; live AI lines are rationed); 100k-fan scale is a
-reasoned design, not a measurement; English only; light theme only; not tested in Safari/Firefox or with a real
+reasoned design, not a measurement; offline covers the score and scorecard only; iPhones show alerts only after Share → Add to
+Home Screen; voice needs a browser with speech recognition (Firefox has none: the button is hidden); English only; light theme only; not tested in Safari/Firefox or with a real
 screen reader.
 
 ## AI usage

@@ -12,7 +12,7 @@ import { useCurrentOver, useLiveMatch } from '../../hooks/useLiveMatch';
 import { useMatch, useScorecard } from '../../hooks/queries';
 import { useNow } from '../../hooks/useNow';
 import { errorMessage } from '../../lib/api';
-import { timeAgo } from '../../lib/cricket';
+import { messageTime, timeAgo } from '../../lib/cricket';
 import type { ConnectionStatus } from '../../stores/live-match';
 import { BallChip } from './BallChip';
 
@@ -72,9 +72,11 @@ function useScoreData(matchId: string) {
   const now = useNow(5000);
   const m = match.data;
   // The newest ball carries the authoritative score; the summary covers the moment before any ball.
-  const score = latest?.score ?? m?.score;
-  const innings = latest?.innings ?? m?.innings ?? 1;
-  const cycle = latest?.cycle ?? m?.cycle ?? 0;
+  // Opened without a connection: the saved scorecard is refreshed on every ball, so it is newer than the saved summary.
+  const saved = !latest && card.data?.savedAt ? card.data.innings.at(-1) : undefined;
+  const score = latest?.score ?? saved?.score ?? m?.score;
+  const innings = latest?.innings ?? saved?.innings ?? m?.innings ?? 1;
+  const cycle = latest?.cycle ?? (saved ? card.data?.cycle : m?.cycle) ?? 0;
   const cardInnings = card.data?.cycle === cycle ? card.data.innings : [];
   const interval = m?.ballIntervalMs ?? 2500;
   const stale = live.lastEventAt !== null && now - live.lastEventAt > interval * 4;
@@ -84,8 +86,8 @@ function useScoreData(matchId: string) {
         latest,
         thisOver,
         score,
-        battingTeam: latest?.battingTeam ?? m?.battingTeam ?? '',
-        bowlingTeam: latest?.bowlingTeam ?? m?.bowlingTeam ?? '',
+        battingTeam: latest?.battingTeam ?? saved?.battingTeam ?? m?.battingTeam ?? '',
+        bowlingTeam: latest?.bowlingTeam ?? saved?.bowlingTeam ?? m?.bowlingTeam ?? '',
         innings,
         cycle,
         matchOvers: m?.matchOvers ?? 20,
@@ -95,7 +97,8 @@ function useScoreData(matchId: string) {
         stale,
       }
     : null;
-  return { match, live, d, now };
+  const savedAt = latest ? null : (card.data?.savedAt ?? m?.savedAt ?? null);
+  return { match, live, d, now, savedAt };
 }
 
 function chaseState(d: Derived) {
@@ -108,7 +111,7 @@ function chaseState(d: Derived) {
 }
 
 export function ScoreHero({ matchId, compact = false }: { matchId: string; compact?: boolean }) {
-  const { match, live, d, now } = useScoreData(matchId);
+  const { match, live, d, now, savedAt } = useScoreData(matchId);
 
   if (!d) {
     if (match.isError) {
@@ -129,6 +132,11 @@ export function ScoreHero({ matchId, compact = false }: { matchId: string; compa
       <div className={compact ? 'hidden lg:block' : undefined}>
         <FullScore d={d} now={now} />
       </div>
+      {savedAt && !live.loaded && (
+        <Alert tone="warning">
+          No connection — this is the score and scorecard saved on this device ({messageTime(savedAt)}). Live updates resume by themselves.
+        </Alert>
+      )}
       {disconnected && live.loaded && (
         <Alert tone="warning">
           Connection lost — showing the score as of over {d.score.overs}. Reconnecting automatically; missed balls will appear in order.

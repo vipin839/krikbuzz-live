@@ -208,6 +208,8 @@ export class LiveMatch {
   /** Manual retry from an error state: reload the snapshot and reconnect now. */
   retry(): void {
     this.attempts = 0;
+    if (this.snapshotTimer) clearTimeout(this.snapshotTimer);
+    this.snapshotTimer = null;
     const gen = this.generation;
     void this.loadSnapshot(gen).then(() => {
       if (gen === this.generation) this.connect();
@@ -225,7 +227,9 @@ export class LiveMatch {
 
   private handleOnline = () => {
     this.attempts = 0;
-    if (!this.ws) this.connect();
+    // Opened offline: history first, or the feed would start at the next ball.
+    if (!this.state.loaded) this.retry();
+    else if (!this.ws) this.connect();
   };
 
   private handleOffline = () => {
