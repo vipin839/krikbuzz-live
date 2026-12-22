@@ -8,6 +8,7 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
 import { useScorecard } from '../../hooks/queries';
 import { errorMessage } from '../../lib/api';
+import { messageTime } from '../../lib/cricket';
 
 const th = 'px-2 py-2 text-right text-2xs font-semibold tracking-wide text-muted uppercase first:pl-4 first:text-left last:pr-4 sm:first:pl-5 sm:last:pr-5';
 const td = 'tnum px-2 py-2.5 text-right text-ink-2 first:pl-4 first:text-left last:pr-4 sm:first:pl-5 sm:last:pr-5';
@@ -62,6 +63,11 @@ export function ScorecardView({ matchId }: { matchId: string }) {
             className="max-w-md"
           />
         </div>
+      )}
+      {q.data?.savedAt && (
+        <p role="status" className="px-4 pt-3 text-sm font-medium text-warning sm:px-5">
+          Saved on this device, {messageTime(q.data.savedAt)}. Not live.
+        </p>
       )}
       {q.data?.result && <p className="px-4 pt-3 text-sm font-medium text-accent sm:px-5">{q.data.result}</p>}
       <InningsCard inn={current} />

@@ -10,11 +10,23 @@ const FILES = __FILES__;
 const SHELL = '/';
 const SLOW_NETWORK_MS = 4000;
 
+/** Mid-release, one file could come from the old version. Then this install fails and the browser retries later. */
+async function download(file) {
+  const res = await fetch(file, { cache: 'reload' });
+  const isPage = (res.headers.get('content-type') ?? '').includes('text/html');
+  if (!res.ok || isPage !== (file === SHELL)) throw new Error(`unexpected answer for ${file}`);
+  if (isPage) {
+    const html = await res.clone().text();
+    if (!(html.match(/\/assets\/[^"]+\.(js|css)/g) ?? []).every((f) => FILES.includes(f))) throw new Error('the page is from another version');
+  }
+  return res;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
+      .then((c) => Promise.all(FILES.map(async (f) => c.put(f, await download(f)))))
       .then(() => self.skipWaiting()),
   );
 });

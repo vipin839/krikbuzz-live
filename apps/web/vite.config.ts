@@ -16,9 +16,12 @@ function serviceWorker(): Plugin {
     generateBundle(_options, bundle) {
       const source = readFileSync(new URL('./pwa/sw.js', import.meta.url), 'utf8');
       const built = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) || /inter-latin-wght.*\.woff2$/.test(f));
-      const files = ['/', ...built.map((f) => `/${f}`), '/favicon.svg', '/manifest.webmanifest', '/icon-192.png'].sort();
+      const fixed = ['favicon.svg', 'manifest.webmanifest', 'icon-192.png'];
+      const files = ['/', ...[...built, ...fixed].map((f) => `/${f}`)].sort();
       const html = bundle['index.html'];
-      const version = createHash('sha256')
+      const hash = createHash('sha256');
+      for (const f of fixed) hash.update(readFileSync(new URL(`./public/${f}`, import.meta.url)));
+      const version = hash
         .update(source + files.join() + (html?.type === 'asset' ? String(html.source) : ''))
         .digest('hex')
         .slice(0, 12);

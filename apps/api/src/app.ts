@@ -248,7 +248,7 @@ export function buildApp(ctx: Context): express.Express {
   });
 
   api.post('/push/unsubscribe', async (req, res) => {
-    await limit(ctx.limiters.push, clientIp(req), 'Too many requests, wait a minute');
+    await limit(ctx.limiters.pushOff, clientIp(req), 'Too many requests, wait a minute');
     await ctx.push.unsubscribe(parse(z.object({ endpoint: endpointSchema }), req.body).endpoint);
     res.status(204).end();
   });
@@ -285,6 +285,10 @@ export function buildApp(ctx: Context): express.Express {
       // A new release must reach installed apps at once.
       if (p.endsWith('sw.js') || p.endsWith('.webmanifest')) res.setHeader('Cache-Control', 'no-cache');
     } }));
+    // A missing file is a 404, never the page: a browser must not store HTML under a script's name.
+    app.get(/^\/assets\//, (_req, res) => {
+      res.sendStatus(404);
+    });
     app.get(/^\/(?!api\/|ws$).*/, (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(webDir, 'index.html'));

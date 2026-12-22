@@ -83,6 +83,24 @@ describe('LiveMatch store', () => {
     onLine.mockRestore();
   });
 
+  it('server unreachable while the browser says online: never live without history', async () => {
+    vi.useFakeTimers();
+    const online = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockRejectedValue(new TypeError('no route'));
+    const m = new LiveMatch('demo');
+    const release = m.acquire();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(FakeSocket.all).toHaveLength(0);
+    expect(m.getState().status).toBe('reconnecting');
+    vi.mocked(fetch).mockImplementation(online);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(FakeSocket.all[0]!.url).toContain('since=3');
+    expect(m.getState().balls).toHaveLength(3);
+    release();
+    vi.useRealTimers();
+  });
+
   it('applies the next ball, ignores duplicates', async () => {
     const { m, ws, release } = await started();
     ws.emit({ type: 'ball', ...ball(4) });

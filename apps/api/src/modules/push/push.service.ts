@@ -5,7 +5,7 @@
  * for the browser (RFC 8291) by the web-push library. The key pair that identifies this server is created
  * once and stored in the database, so there is nothing to configure.
  */
-import { and, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import * as webpush from 'web-push';
 import type { Ball, DismissalType } from '@krikbuzz/shared';
 import type { Db } from '../../database/client.js';
@@ -66,6 +66,7 @@ export function wicketMessage(ball: Ball): { title: string; body: string; url: s
 
 export class PushService {
   private vapid: Promise<Vapid> | null = null;
+  private newest = new Map<string, number>();
 
   constructor(
     private db: Db,
@@ -113,15 +114,18 @@ export class PushService {
   }
 
   async notifyWicket(ball: Ball): Promise<{ sent: number; failed: number }> {
+    this.newest.set(ball.matchId, ball.seq);
     const rows = await this.db
       .select()
       .from(pushSubscriptions)
       .where(and(eq(pushSubscriptions.matchId, ball.matchId), gt(pushSubscriptions.expiresAt, new Date())));
     const out = { sent: 0, failed: 0 };
+    const gone: string[] = [];
     if (rows.length === 0) return out;
     const vapid = await this.keys();
     const payload = JSON.stringify(wicketMessage(ball));
     for (let i = 0; i < rows.length; i += BATCH) {
+      if (this.newest.get(ball.matchId) !== ball.seq) break; // a newer wicket is on its way: don't overwrite it with this one
       await Promise.all(
         rows.slice(i, i + BATCH).map(async (r) => {
           try {
@@ -131,12 +135,13 @@ export class PushService {
             out.failed += 1;
             const status = (err as { statusCode?: number }).statusCode;
             // 404/410: the browser removed the subscription. Anything else may work next time.
-            if (status === 404 || status === 410) await this.unsubscribe(r.endpoint);
+            if (status === 404 || status === 410) gone.push(r.endpoint);
             else this.log.warn({ status, host: new URL(r.endpoint).host }, 'wicket alert not delivered');
           }
         }),
       );
     }
+    if (gone.length > 0) await this.db.delete(pushSubscriptions).where(inArray(pushSubscriptions.endpoint, gone));
     return out;
   }
 }

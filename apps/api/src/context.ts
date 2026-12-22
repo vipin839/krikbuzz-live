@@ -56,7 +56,7 @@ export interface Context {
   pipeline: BallPipeline;
   runner: SimulatorRunner;
   leader: LeaderLock;
-  limiters: { login: RateLimiter; loginIp: RateLimiter; signup: RateLimiter; ask: RateLimiter; push: RateLimiter };
+  limiters: { login: RateLimiter; loginIp: RateLimiter; signup: RateLimiter; ask: RateLimiter; push: RateLimiter; pushOff: RateLimiter };
   close(): Promise<void>;
 }
 
@@ -237,7 +237,8 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
       loginIp: limiter('login-ip', 100, 60_000),
       signup: limiter('signup', 200, 10 * 60_000),
       ask: limiter('ask', 20, 60_000),
-      push: limiter('push', 60, 60_000),
+      push: limiter('push', 30, 600_000), // tight: every subscription takes one of a limited number of places
+      pushOff: limiter('push-off', 60, 60_000),
     },
     close,
   };

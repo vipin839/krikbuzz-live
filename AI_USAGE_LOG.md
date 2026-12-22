@@ -93,4 +93,7 @@ by hand, and what was changed or rejected. Entries are added as work happens.
   the alert button waited for ever when the browser's push service was blocked. Both fixed.
 - **Older bugs found on the way:** opening the page offline and reconnecting left the ball feed almost empty; leaving Ask
   while an answer was loading left it loading for ever.
+- **Second review by another AI agent, after the release:** it found that a page opened on dead Wi-Fi could say LIVE and
+  lose the feed's history, and that a saved scorecard could appear without its "saved" label. Both reproduced, fixed and
+  covered by tests.
 - **Not proven yet:** an alert arriving on a real phone, and a real microphone; the test machine has neither.

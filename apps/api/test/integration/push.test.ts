@@ -90,6 +90,18 @@ describe('wicket alerts', () => {
     expect(await db().select().from(pushSubscriptions)).toHaveLength(0);
   });
 
+  it('drops the rest of an older alert when a newer wicket falls', async () => {
+    await db().insert(pushSubscriptions).values(Array.from({ length: 60 }, () => { const b = browser(); return { endpoint: b.endpoint, matchId: 'demo', ...b.keys, expiresAt: new Date(Date.now() + 60_000) }; }));
+    const { ball } = await h.ctx.pipeline.bowl('demo', 'wicket');
+    await waitFor(() => sent.length === 60);
+    hang = true;
+    const older = h.ctx.push.notifyWicket(ball);
+    await sleep(100);
+    hang = false;
+    expect((await h.ctx.push.notifyWicket({ ...ball, seq: ball.seq + 1 })).sent).toBe(60);
+    expect((await older).sent).toBe(50); // the batch already on its way, not the next one
+  });
+
   it('stops after its time, unsubscribes on request, and one browser is one row', async () => {
     const b = browser();
     await subscribe(b);
