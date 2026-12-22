@@ -7,11 +7,13 @@ import {
   bigserial,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   serial,
   smallint,
   text,
@@ -268,4 +270,17 @@ export const outbox = pgTable(
     publishedAt: timestamp('published_at', { withTimezone: true }),
   },
   (t) => [index('outbox_unpublished_idx').on(t.id).where(sql`${t.publishedAt} is null`)],
+);
+
+/** Requests sent to the AI provider, per quota day (Pacific time), purpose and game: see modules/ai/budget.ts. */
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    day: date('day').notNull(),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    matchId: varchar('match_id', { length: 64 }).notNull(),
+    cycleNumber: integer('cycle_number').notNull(),
+    requests: integer('requests').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind, t.matchId, t.cycleNumber] })],
 );

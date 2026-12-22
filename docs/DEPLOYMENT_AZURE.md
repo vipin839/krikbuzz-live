@@ -13,6 +13,7 @@ GitHub: push to main ─▶ build container ─▶ release (short-lived sign-in,
 | [`infra/azure/db.bicep`](../infra/azure/db.bicep) | Describes the database |
 | [`infra/azure/main.bicep`](../infra/azure/main.bicep) | Describes the app server and the release identity |
 | [`infra/azure/setup.sh`](../infra/azure/setup.sh) | Creates them once, from your own Azure login |
+| [`infra/azure/budget.sh`](../infra/azure/budget.sh) | Sets a monthly budget with e-mail alerts |
 | [`deploy-azure.yml`](../.github/workflows/deploy-azure.yml) | Releases every code change on `main`, then checks the match is moving |
 
 ## Set up (about 20 minutes, once)
@@ -37,8 +38,10 @@ GitHub: push to main ─▶ build container ─▶ release (short-lived sign-in,
 
 ## After it is live
 - Load test: Actions → **Live check** → **Run workflow** (50 clients, from GitHub's servers)
-- If Render stays up as a backup, set `AI_PROVIDER=none` there. Both share one Gemini key and its daily limit.
-- Budget alert: Cost Management → Budgets.
+- Budget alert: paste this in Cloud Shell. It e-mails you at 50% and 90% of ₹4,000 a month; it never stops anything.
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/vipin839/krikbuzz-live/main/infra/azure/budget.sh | bash
+  ```
 
 ## Everyday tasks
 | Task | How |

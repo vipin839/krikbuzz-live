@@ -76,3 +76,12 @@ by hand, and what was changed or rejected. Entries are added as work happens.
 - **Did not trust the first failure or the first pass:** the 50-client test failed twice from the AI's own sandbox. The
   refusals came from the sandbox's proxy, not the app, so the test now runs from GitHub's servers, where it passes.
 - **Found by measuring:** the first release paused the match for 53 s and 7 s; an unnecessary second restart was removed.
+
+### 22 Dec 2026 — AI quota, chat insults, Ask refusals
+- **Decided by me:** share the 500 daily Gemini requests equally between the day's games.
+- **Delegated:** the budget, batching, second model, library of lines written in advance, insult rules, Ask refusals.
+- **The AI's earlier mistakes, found here:** "micro-batches of 8" really carried one or two balls, because nothing made
+  them wait. The chat filter read "!" as the letter "i", so "you are an idiot!" passed.
+- **Did not trust the generated lines:** many claimed what one ball cannot tell ("once again", "non-striker end"). Those
+  were removed; a test runs every remaining line through the validator.
+- **Checked by running:** a simulated day of 144 games, the production build with the main model refusing, all tests.

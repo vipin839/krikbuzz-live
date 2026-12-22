@@ -30,6 +30,8 @@ export function testEnv(extra: Record<string, string> = {}): Env {
     AI_PROVIDER: 'mock',
     AI_COMMENTARY_ONLY_WITH_VIEWERS: 'false',
     AI_MAX_RPM: '10000',
+    AI_DAILY_REQUESTS: '100000000',
+    AI_COMMENTARY_BATCH_WAIT_MS: '0',
     LOG_LEVEL: 'silent',
     ...extra,
   });

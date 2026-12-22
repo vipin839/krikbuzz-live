@@ -64,6 +64,14 @@ const schema = z.object({
   AI_BASE_URL: z.string().url().optional(),
   AI_API_KEY: z.string().optional(),
   AI_MODEL: z.string().optional(),
+  /** Used when AI_MODEL is out of quota or overloaded. Free quotas are counted per model. Empty = none. */
+  AI_FALLBACK_MODEL: z.string().optional(),
+  /** The provider's free requests per day, for each model; shared equally between the day's games. */
+  AI_DAILY_REQUESTS: z.coerce.number().int().min(0).default(500),
+  /** Kept back from the games for chat moderation and Ask. */
+  AI_DAILY_RESERVE: z.coerce.number().int().min(0).default(100),
+  /** How long a ball may wait so that several balls share one commentary request. */
+  AI_COMMENTARY_BATCH_WAIT_MS: z.coerce.number().int().min(0).max(12_000).default(8000),
   AI_TIMEOUT_MS: z.coerce.number().int().min(500).default(6000),
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
   /** Client-side request budget so the free tier of the provider is never exceeded. */

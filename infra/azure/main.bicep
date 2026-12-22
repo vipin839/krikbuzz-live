@@ -74,6 +74,7 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'AI_PROVIDER', value: empty(aiApiKey) ? 'none' : 'openai_compatible' }
         { name: 'AI_BASE_URL', value: 'https://generativelanguage.googleapis.com/v1beta/openai' }
         { name: 'AI_MODEL', value: 'gemini-3.5-flash-lite' }
+        { name: 'AI_FALLBACK_MODEL', value: 'gemini-3.1-flash-lite' }
         { name: 'AI_API_KEY', value: aiApiKey }
         { name: 'AI_MAX_RPM', value: '12' }
       ]

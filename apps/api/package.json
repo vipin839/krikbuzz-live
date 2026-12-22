@@ -12,6 +12,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/database/migrate-cli.ts",
+    "phrasebook": "tsx --env-file-if-exists=../../.env scripts/generate-phrasebook.ts",
     "eval:ai": "tsx --env-file-if-exists=../../.env scripts/eval-ai.ts"
   },
   "dependencies": {

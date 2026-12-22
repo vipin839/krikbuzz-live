@@ -3,15 +3,15 @@
  * Nothing here is on the live path: the ball reaches fans first, the line follows as a
  * `commentary` message.
  *
- * Adaptive micro-batching: a single worker sends every ball still waiting (up to 8) in ONE request
- * and gets one line per ball back. At 24 balls a minute a free-tier quota cannot afford one call per
- * ball; batching keeps AI lines on every ball while the request rate stays inside the budget (when
- * the budget is tight, the queue grows and the next request simply carries more balls).
+ * The free quota cannot pay for a request per ball (about 34,000 balls a day), so:
+ *  - live lines: a few balls travel in ONE request, as often as the game's share of the daily quota
+ *    allows (budget.ts) and only while someone is watching;
+ *  - every other ball gets a line at once from a library of lines written by AI in advance
+ *    (phrasebook.ts), filled in with that ball's names and shown as "Auto", never as live AI.
  *
  * Grounding: each line is generated from its own ball's fields only and validated on its own — a line
  * that mentions a number, a player or a detail (shot, length, field position) not in that ball is
- * rejected. Rejected, failed or stale (> 12 s) balls get a deterministic template line, stored and
- * shown as "template", never as AI.
+ * rejected. Rejected, failed or stale balls get their library line instead.
  */
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Ball, CommentarySource } from '@krikbuzz/shared';
@@ -22,6 +22,7 @@ import { ALL_PLAYERS } from '../../simulator/teams.js';
 import { toBallDto } from '../matches/ball-dto.js';
 import type { Logger } from '../../utils/logger.js';
 import { z } from 'zod';
+import { phraseFor } from './phrasebook.js';
 import { AiUnavailableError, parseJsonObject, type AiClient } from './provider.js';
 
 const SYSTEM = `[task:commentary]
@@ -37,52 +38,8 @@ Examples:
 {"batter":"Ishaan Kulkarni","bowler":"Veer Bishnoi","wicket":{"how":"bowled"}} -> Bowled him! Bishnoi breaks through and Kulkarni has to go.
 {"bowler":"Ayaan Sheikh","extra_type":"wide","extras":1} -> Sheikh loses his radar, wide called.`;
 
-function shortName(full: string): string {
-  return full.split(' ').slice(-1)[0] ?? full;
-}
-
-/** Deterministic, varied fallback line built from the ball alone. */
-export function templateCommentary(b: Ball): string {
-  const bat = shortName(b.batter);
-  const bowl = shortName(b.bowler);
-  const pick = (xs: string[]) => xs[b.seq % xs.length]!;
-  if (b.wicket) {
-    const how: Record<string, string> = {
-      bowled: `${bowl} hits the stumps! ${bat} is bowled.`,
-      caught: `${bat} goes for it and is caught by ${shortName(b.wicket.fielder ?? 'the fielder')}. ${bowl} strikes!`,
-      lbw: `Trapped in front! ${bat} is out lbw to ${bowl}.`,
-      run_out: `Mix-up in the middle and ${bat} is run out.`,
-      stumped: `${bat} is beaten and stumped. Sharp work behind the stumps off ${bowl}.`,
-    };
-    return how[b.wicket.kind] ?? `${bat} is out.`;
-  }
-  switch (b.extraType) {
-    case 'wide':
-      return b.extras > 1 ? `Wide from ${bowl} and it runs away for ${b.extras} wides.` : pick([`${bowl} strays down the leg side. Wide.`, `Too wide from ${bowl}, the umpire signals a wide.`]);
-    case 'no_ball':
-      return b.batterRuns > 0 ? `No-ball from ${bowl}, and ${bat} takes ${b.batterRuns} off it.` : `${bowl} oversteps. No-ball.`;
-    case 'bye':
-      return `Past everyone for ${b.extras} bye${b.extras === 1 ? '' : 's'}.`;
-    case 'leg_bye':
-      return `Off the pad, ${b.extras} leg bye${b.extras === 1 ? '' : 's'}.`;
-  }
-  switch (b.batterRuns) {
-    case 0:
-      return pick([`${bowl} to ${bat}, no run.`, `Good ball from ${bowl}, ${bat} defends. Dot ball.`, `${bat} cannot get it away. Dot.`]);
-    case 1:
-      return pick([`${bat} works it away for a single.`, `Pushed into the gap, one run for ${bat}.`, `${bowl} to ${bat}, quick single.`]);
-    case 2:
-      return pick([`${bat} finds the gap and comes back for two.`, `Two runs, good running from ${bat}.`]);
-    case 3:
-      return `${bat} places it well, they run three.`;
-    case 4:
-      return pick([`FOUR! ${bat} finds the boundary off ${bowl}.`, `Cracking shot from ${bat}, four runs.`, `${bat} beats the field, FOUR.`]);
-    case 6:
-      return pick([`SIX! ${bat} launches ${bowl} over the rope.`, `That is huge from ${bat}, six runs!`]);
-    default:
-      return `${bat} scores ${b.batterRuns}.`;
-  }
-}
+/** A line from the library for this kind of ball, filled in with this ball's names and runs. */
+export const templateCommentary = phraseFor;
 
 /**
  * Words that describe things the ball data cannot know (shot type, length, field position).
@@ -131,8 +88,10 @@ interface Job {
   queuedAt: number;
 }
 
+/** Four balls are ten seconds of play: more would save quota but leave the first ball without a line for too long. */
+const BATCH_TARGET = 4;
 const BATCH_MAX = 8;
-const STALE_MS = 12_000;
+const STALE_MS = 15_000;
 
 const batchReply = z.object({ lines: z.array(z.object({ id: z.coerce.number(), line: z.string() })) });
 
@@ -149,6 +108,9 @@ export class CommentaryService {
       /** AI only while someone is watching: saves the provider quota */
       onlyWithViewers: boolean;
       hasViewers: (matchId: string) => boolean;
+      /** how long the first ball may wait for others to share its request */
+      batchWaitMs: number;
+      withinBudget: (ball: Ball) => Promise<boolean>;
       onWritten: () => void;
     },
   ) {}
@@ -180,12 +142,16 @@ export class CommentaryService {
     const batch = this.queue.slice(0, BATCH_MAX);
     if (batch.length === 0) return;
     const matchId = batch[0]!.ball.matchId;
-    const useAi = this.ai.enabled && (!this.opts.onlyWithViewers || this.opts.hasViewers(matchId));
+    const watched = !this.opts.onlyWithViewers || this.opts.hasViewers(matchId);
+    const useAi = this.ai.available && watched && (await this.opts.withinBudget(batch[0]!.ball));
     if (!useAi) {
       this.queue = this.queue.slice(batch.length);
       for (const j of batch) await this.write(j.ball, templateCommentary(j.ball), 'template');
       return;
     }
+
+    const waited = Date.now() - batch[0]!.queuedAt;
+    if (batch.length < BATCH_TARGET && waited < this.opts.batchWaitMs) return this.retryIn(this.opts.batchWaitMs - waited);
 
     let lines: Map<number, string>;
     try {
@@ -194,11 +160,7 @@ export class CommentaryService {
       if (!(err instanceof AiUnavailableError)) throw err;
       if (/budget/.test(err.message)) {
         // Out of request budget: keep the balls queued and try again shortly (they go stale to templates).
-        this.retryTimer = setTimeout(() => {
-          this.retryTimer = null;
-          this.pump();
-        }, 1500);
-        return;
+        return this.retryIn(1500);
       }
       lines = new Map(); // provider failure: templates for this batch
     }
@@ -211,6 +173,14 @@ export class CommentaryService {
     }
   }
 
+  private retryIn(ms: number) {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.pump();
+    }, ms);
+  }
+
   private async generate(batch: Ball[]): Promise<Map<number, string>> {
     const out = await this.ai.complete({
       system: SYSTEM,
@@ -220,6 +190,7 @@ export class CommentaryService {
       json: true,
       priority: 'low',
       timeoutMs: 6000,
+      usage: { kind: 'commentary', matchId: batch[0]!.matchId, cycle: batch[0]!.cycle },
     });
     const parsed = batchReply.safeParse(parseJsonObject(out));
     if (!parsed.success) {

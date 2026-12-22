@@ -23,8 +23,8 @@ Or sign up — public signup always creates a fan.
 | M2 Live feed and data model | ✅ | every delivery stored with a unique, increasing `seq`; legal-ball overs, extras, run rate; scorecard checked against stored balls |
 | M3 Realtime + reconnect replay | ✅ | `/ws?matchId=&since=`: catch-up buffer → DB replay → dedupe → live; 50 clients p95 15 ms; reconnects gap-free; races tested |
 | M4 Predictions and leaderboard | ✅ | locked at the over's first ball (row lock), one per fan per over (unique index), scored exactly once 10/3/0 |
-| M5 Fan chat | ⚠️ | realtime, 5 msgs / 10 s → 429, rules + AI moderation → 422, never stored when rejected. Known gap: some insults pass the rules when AI is out of quota |
-| M6 AI commentary / Ask the match | ⚠️ quota-limited live | Gemini free tier allows 500 requests/day; after that, labelled fallbacks are used ([limits](ARCHITECTURE.md#15-known-limitations)). Gemini; commentary off the live path and validated per ball; answers from SQL facts with numeric/name validation and honest refusals |
+| M5 Fan chat | ✅ | realtime, 5 msgs / 10 s → 429, rules + AI moderation → 422, never stored when rejected |
+| M6 AI commentary / Ask the match | ✅ within a free quota | the daily Gemini quota is shared equally between games: some balls get a live AI line ("AI"), the others a line AI wrote in advance ("Auto") ([how](ARCHITECTURE.md#9-ai)); commentary off the live path and validated per ball; answers from SQL facts with numeric/name validation and honest refusals |
 | M7 Product quality | ✅ | responsive 400/400 cells, axe 0 violations, Lighthouse 95 mobile / 100 desktop, loading/empty/error states |
 | G1 Redis 2-instance fan-out | ✅ (local) | 2 instances + Redis, 50 clients on the follower; leader failover without a seq gap |
 | G2 AI innings summary | ✅ | 3 highlights + summary per innings, validated against stored facts, deterministic fallback |
@@ -40,7 +40,7 @@ OpenAI-compatible adapter (any compatible provider works). Architecture and trad
 apps/api          Express API, WebSocket hub, simulator, outbox relay, AI services (+ tests)
 apps/web          React client (mobile-first), live store, design system page (/design-system)
 packages/shared   Wire types + pure cricket/prediction maths shared by both
-infra/azure/      Azure template and one-time setup script
+infra/azure/      Azure templates, one-time setup script, budget alert script
 scripts/          50-client WebSocket load + reconnect test
 docs/             Integration contract, design, QA reports, deployment, decisions
 ```
@@ -90,7 +90,7 @@ WebSocket `/ws?matchId=<id>&since=<seq>`. Full request/response shapes and event
 - [WORK_PLAN.md](WORK_PLAN.md) · [AI_USAGE_LOG.md](AI_USAGE_LOG.md)
 
 ## Known limitations
-Free-tier LLM quota (when it is exhausted, commentary falls back to labelled template lines); 100k-fan scale is a
+Free-tier LLM quota (most balls carry AI lines written in advance, labelled "Auto"; live AI lines are rationed); 100k-fan scale is a
 reasoned design, not a measurement; English only; light theme only; not tested in Safari/Firefox or with a real
 screen reader.
 
