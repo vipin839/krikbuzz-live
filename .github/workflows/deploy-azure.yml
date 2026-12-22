@@ -79,8 +79,8 @@ jobs:
           [ -n "$app" ] || { echo "::error::No web app in $RESOURCE_GROUP. Run infra/azure/setup.sh first."; exit 1; }
           previous=$(az webapp config show -g "$RESOURCE_GROUP" -n "$app" --query linuxFxVersion -o tsv)
           echo "To roll back: az webapp config container set -g $RESOURCE_GROUP -n $app --container-image-name ${previous#DOCKER|}"
+          # Changing the image already restarts the app; an extra restart would interrupt the live match twice.
           az webapp config container set -g "$RESOURCE_GROUP" -n "$app" --container-image-name "$IMAGE:$GITHUB_SHA" -o none
-          az webapp restart -g "$RESOURCE_GROUP" -n "$app"
           host=$(az webapp show -g "$RESOURCE_GROUP" -n "$app" --query defaultHostName -o tsv)
           echo "url=https://$host" >> "$GITHUB_OUTPUT"
       - name: Check that the live match is running

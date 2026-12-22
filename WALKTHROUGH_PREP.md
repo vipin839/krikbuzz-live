@@ -63,9 +63,10 @@ Paths without a prefix are under `apps/api/src/`.
 3. **AI commentary stopped after 28 minutes live.** I had limited requests per minute, but the free quota is 500 per
    day. The match kept running on labelled templates.
 4. **The live match slept overnight.** The free host sleeps after 15 minutes without traffic and the monitor was not
-   reaching it. I found it by checking the timestamps of stored balls. Nothing was lost.
+   reaching it. I found it by checking the timestamps of stored balls. Nothing was lost. Fixed by moving to an always-on
+   Azure server.
 
-Update items 3 and 4 when their fixes ship.
+Update item 3 when its fix ships.
 
 ## Where AI helped, and where I did not trust it
 - Helped: most code, tests, reviews and docs were written with Claude Code. Say so plainly.

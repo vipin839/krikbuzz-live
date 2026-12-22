@@ -5,7 +5,7 @@ predictions with a leaderboard, moderated fan chat and "Ask the match" — drive
 (`demo`) that bowls a ball every 2.5 seconds, forever.
 
 > Built solo for India AI Open 2026, Round 2 (Full Stack Developer · Build).
-> **Live link:** https://krikbuzz-live-api-u5wb.onrender.com (Render, Singapore) · Deployment guides: [Render](docs/DEPLOYMENT.md), [Azure](docs/DEPLOYMENT_AZURE.md) (prepared, not live yet)
+> **Live link:** https://krikbuzz-live.azurewebsites.net · Deployment guide: [docs/DEPLOYMENT_AZURE.md](docs/DEPLOYMENT_AZURE.md)
 
 ![Match centre](docs/screenshots/match-centre-desktop.png)
 
@@ -23,12 +23,12 @@ Or sign up — public signup always creates a fan.
 | M2 Live feed and data model | ✅ | every delivery stored with a unique, increasing `seq`; legal-ball overs, extras, run rate; scorecard checked against stored balls |
 | M3 Realtime + reconnect replay | ✅ | `/ws?matchId=&since=`: catch-up buffer → DB replay → dedupe → live; 50 clients p95 15 ms; reconnects gap-free; races tested |
 | M4 Predictions and leaderboard | ✅ | locked at the over's first ball (row lock), one per fan per over (unique index), scored exactly once 10/3/0 |
-| M5 Fan chat | ✅ | realtime, 5 msgs / 10 s → 429, rules + AI moderation → 422, never stored when rejected |
+| M5 Fan chat | ⚠️ | realtime, 5 msgs / 10 s → 429, rules + AI moderation → 422, never stored when rejected. Known gap: some insults pass the rules when AI is out of quota |
 | M6 AI commentary / Ask the match | ⚠️ quota-limited live | Gemini free tier allows 500 requests/day; after that, labelled fallbacks are used ([limits](ARCHITECTURE.md#15-known-limitations)). Gemini; commentary off the live path and validated per ball; answers from SQL facts with numeric/name validation and honest refusals |
 | M7 Product quality | ✅ | responsive 400/400 cells, axe 0 violations, Lighthouse 95 mobile / 100 desktop, loading/empty/error states |
 | G1 Redis 2-instance fan-out | ✅ (local) | 2 instances + Redis, 50 clients on the follower; leader failover without a seq gap |
 | G2 AI innings summary | ✅ | 3 highlights + summary per innings, validated against stored facts, deterministic fallback |
-| Live deployment | ✅ | Render + Neon; 50 clients on the live link: p95 191 ms, 10 reconnects gap-free ([report](docs/reports/ws-loadtest-live.md)) |
+| Live deployment | ✅ | Azure App Service + PostgreSQL (UAE North), always on; 50 clients on the live link: p95 211 ms, 10 reconnects gap-free ([report](docs/reports/ws-loadtest-azure.md)) |
 
 ## Stack
 TypeScript monorepo (pnpm): **Express 5 + native `ws` + PostgreSQL (Drizzle)** on the server, **React + Vite +
@@ -86,7 +86,7 @@ WebSocket `/ws?matchId=<id>&since=<seq>`. Full request/response shapes and event
 - [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md) — API and WebSocket contract
 - [docs/UI_REFERENCE_ANALYSIS.md](docs/UI_REFERENCE_ANALYSIS.md) — design direction and tokens
 - [docs/QA_REPORT.md](docs/QA_REPORT.md) — QA loop results, with per-area reports
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Vercel + Render setup
+- [docs/DEPLOYMENT_AZURE.md](docs/DEPLOYMENT_AZURE.md) — live setup; [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — alternative (Render + Neon)
 - [WORK_PLAN.md](WORK_PLAN.md) · [AI_USAGE_LOG.md](AI_USAGE_LOG.md)
 
 ## Known limitations

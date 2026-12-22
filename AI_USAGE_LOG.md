@@ -65,7 +65,7 @@ by hand, and what was changed or rejected. Entries are added as work happens.
   budget (12/min) against a daily quota (500/day). README and ARCHITECTURE now state both limits.
 
 ### 22 Dec 2026 — Azure deployment prepared
-- **Delegated:** Azure template, one-time setup script and release workflow. Nothing has been created on Azure yet.
+- **Delegated:** Azure template, one-time setup script and release workflow. Live on Azure since 22 Dec.
 - **Checked by running:** template compiled with Microsoft's Bicep compiler; script rehearsed against a stand-in for the
   Azure CLI (first run, re-run, refusal, blocked region); a new test fails without the fix below and passes with it.
 - **Found on the way:** some proxies add a changing port to each visitor's address, which would have let every request
@@ -73,3 +73,6 @@ by hand, and what was changed or rejected. Entries are added as work happens.
 - **The AI got it wrong:** the first real run failed. The script trusted Azure's size list, which offered the small
   database in Central India, but creating it was refused. It now creates the database first and moves to the next region
   when one refuses.
+- **Did not trust the first failure or the first pass:** the 50-client test failed twice from the AI's own sandbox. The
+  refusals came from the sandbox's proxy, not the app, so the test now runs from GitHub's servers, where it passes.
+- **Found by measuring:** the first release paused the match for 53 s and 7 s; an unnecessary second restart was removed.

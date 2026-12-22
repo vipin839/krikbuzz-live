@@ -36,7 +36,7 @@ GitHub: push to main ─▶ build container ─▶ release (short-lived sign-in,
    `main`.
 
 ## After it is live
-- Load test: `node scripts/ws-loadtest.mjs https://<app>.azurewebsites.net --report docs/reports/ws-loadtest-azure.md`
+- Load test: Actions → **Live check** → **Run workflow** (50 clients, from GitHub's servers)
 - If Render stays up as a backup, set `AI_PROVIDER=none` there. Both share one Gemini key and its daily limit.
 - Budget alert: Cost Management → Budgets.
 

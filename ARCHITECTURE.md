@@ -27,7 +27,7 @@ flowchart LR
     RELAY[Outbox relay<br/>leader only]
     AI[AI services<br/>commentary · ask · moderation · summary]
   end
-  PG[(PostgreSQL / Neon)]
+  PG[(PostgreSQL)]
   BUS[(Event bus<br/>in-memory or Redis pub/sub)]
   LLM[[Gemini<br/>OpenAI-compatible API]]
 
@@ -60,26 +60,24 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  U[Fans / evaluator] -->|HTTPS + WSS| R["Render web service (Docker, Singapore)<br/>API + /ws + simulator + built SPA"]
-  U -. optional .->|HTTPS| V["Vercel (static SPA)<br/>VITE_API_URL → Render"]
-  R -->|"pooled: queries & transactions"| NP[(Neon -pooler<br/>PgBouncer, transaction mode)]
-  R -->|"direct: migrations, leader lock, LISTEN"| ND[(Neon direct endpoint)]
+  U[Fans / evaluator] -->|HTTPS + WSS| R["Azure App Service B1 (container, UAE North)<br/>API + /ws + simulator + built SPA"]
+  R -->|TLS| P[(Azure Database for PostgreSQL)]
   R -->|HTTPS| G[[Gemini API]]
-  M[Uptime monitor<br/>every 5 min] -->|GET /api/health| R
+  M[Push to main] --> A[GitHub Actions:<br/>build container] -->|short-lived sign-in| R
 ```
 
-- **Why Render for the server:** the app needs a process that never stops (the simulator) and WebSockets that stay
-  open. Vercel Functions close WebSockets at their max duration (5 min on Hobby) and would need a beta Daemon for the
-  simulator. Render runs one ordinary long-lived Node process. The free plan sleeps after 15 min without inbound
-  traffic, so an external monitor must request `/api/health` every 5 min (see §15 for what happened without it).
-- **Why two database URLs:** Neon's `-pooler` endpoint is PgBouncer in transaction mode, which does not support
-  session-level advisory locks or `LISTEN/NOTIFY`. `DATABASE_URL` (pooled) carries queries and transactions;
-  `DATABASE_URL_UNPOOLED` (direct) carries migrations, the leader lock and the relay's `LISTEN` connection
-  (`database/client.ts`, `context.ts`). Verified behind PgBouncer in transaction mode before deploying.
-- **One origin by default:** the Render service also serves the built SPA, so the live link needs no CORS.
+- **Why App Service:** the app needs a process that never stops (the simulator) and WebSockets that stay open. B1 with
+  Always On does both. It replaced Render + Neon after one day: Render's free plan slept without traffic, and Neon's
+  free compute hours could not cover a match that never stops.
+- **Why UAE North:** Central India refused the small database size; this is the nearest allowed region that has it.
+- **Session features:** migrations, the leader lock and `LISTEN` need direct connections. Azure's database is reached
+  directly, so `DATABASE_URL` alone is enough. Behind a transaction-mode pooler (Neon), `DATABASE_URL_UNPOOLED` carries
+  them (`database/client.ts`, `context.ts`).
+- **One origin by default:** the server also serves the built SPA, so the live link needs no CORS.
   A split frontend (Vercel) uses `VITE_API_URL` and `CORS_ORIGINS` (exact origins or `https://*.vercel.app`).
 - **Container:** multi-stage `Dockerfile` (build → production-only install of the API → slim runtime, non-root,
-  health check). `render.yaml` is the Blueprint; `TRUST_PROXY_HOPS=1` because Render's proxy sits in front.
+  health check). `infra/azure` creates the servers; `TRUST_PROXY_HOPS=1` because App Service's proxy sits in front, and
+  the port it adds to client addresses is stripped.
 - **Startup:** migrations run under an advisory lock (safe with several instances), bootstrap accounts are upserted
   from env, then the instance competes for leadership. The leader recovers unfinished work (unscored overs, pending
   commentary) and starts the simulator.
@@ -388,7 +386,7 @@ message shows up as a `seq` gap and is backfilled from Postgres. Verified: 50 cl
 ## 12. Measured results
 | Test | Result |
 |---|---|
-| 50 WebSocket clients, **live link** (Render Singapore + Neon) | every ball to every client; p50 154 ms, p95 191 ms, max 200 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-live.md) |
+| 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-azure.md) |
 | 50 clients, local | p95 15 ms, max 16 ms |
 | 2 instances + Redis, 50 clients on the follower | p95 12 ms; leader failover without a seq gap |
 | Automated tests | API 111 (unit, integration, WebSocket, races, regressions), web 12, shared 6; CI on every push |
@@ -412,7 +410,7 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 3. **Reconnect storm after a deploy or network blip.** 100k clients replaying from Postgres at once. Mitigated by
    jittered back-off; next step: keep the last few thousand balls in an in-memory ring buffer per instance so most
    replays never touch the database.
-4. **Database connections.** Each instance has a small pool; Neon's pooler absorbs many app instances; the hot queries
+4. **Database connections.** Each instance has a small pool; a pooler (PgBouncer) absorbs many app instances; the hot queries
    are indexed. The free compute tier would not survive this load.
 5. **Network egress and cost** (190 Mbit/s sustained). Fix: regional edge fan-out or a managed pub/sub/WebSocket
    service; compress messages (permessage-deflate) or send deltas.
@@ -433,8 +431,7 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 | AI after commit, batched, validated | AI can never delay or corrupt the live feed, and the app keeps working with no AI at all | commentary arrives 0.5–3 s after the ball; many lines are templates once the daily quota is used (§15) |
 | Deterministic Ask router + validator | no invented numbers even when the model is wrong or offline | only supported question types get rich answers |
 | Bearer token in `localStorage` | the contract specifies bearer auth | readable by injected script → strict CSP, no HTML from users |
-| One Render process (+ optional Vercel) | always-on simulator and long-lived sockets on a free tier | free tier sleeps without traffic → uptime monitor |
-| Two Neon URLs | pooled for app traffic, direct for session features | one more variable to configure |
+| One always-on App Service instance | simulator and long-lived sockets in one place, within student credit | a release or restart pauses the match briefly; clients replay what they missed |
 | Light theme only, one bundle | brief asked for a calm light design; time | no dark mode; ~140 KB gzipped JS |
 
 ## 15. Known limitations
@@ -444,10 +441,9 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
   templates, Ask uses the deterministic router, and moderation uses the rules only.
 - **Ask without the model** matches on keywords, so it can answer a nearby question instead of refusing ("Who won the
   toss?" returned the previous game's result).
-- **Render sleep:** in the first 12.7 h the live match ran 29% of the time, in runs of about 15 minutes, because no
-  monitor request was reaching the service. Every restart resumed from the last stored ball with no `seq` gap.
-- **Neon free tier:** 100 CU-hours (400 h at 0.25 CU) and 5 GB of egress per month. A match that never stops needs about
-  186 CU-hours in a 31-day month, so this plan cannot run it non-stop.
+- **Releases pause the match.** The first Azure release left gaps of 53 s and 7 s between balls (one server, no
+  standby). No ball was lost. Avoid releasing while the link is being judged.
+- **Chat moderation without the model:** some insults pass the word rules ("you are a useless idiot").
 - `GET /balls?since=0` returns every retained ball: 5,305 balls were a 2.9 MB response.
 - The client still refetches the scorecard per ball (§13.1).
 - Not tested in Safari/Firefox or with a real screen reader.
