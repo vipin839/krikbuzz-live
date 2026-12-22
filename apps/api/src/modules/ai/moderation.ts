@@ -36,17 +36,19 @@ const THREATS = [
 ];
 // Abuse aimed at another fan ("you are a useless idiot"). Insults about play ("stupid fielding") are banter and pass,
 // so an insult only counts when it is attached to "you", to a group of fans, or thrown at someone directly.
-const NOUN = '(idiots?|morons?|imbeciles?|losers?|clowns?|fools?|scum|trash|garbage|rubbish|pigs?|donkeys?|jokers?|cowards?|dumbos?|dimwits?|creeps?|freaks?|psychos?|waste of (space|oxygen|time))';
-const ADJ = '(stupid|dumb|worthless|pathetic|useless|brainless|disgusting|ugly|clueless|mental|retarded|braindead|brain dead)';
+const NOUN = '(idiots?|morons?|imbeciles?|losers?|clowns?|fools?|scum|trash|garbage|rubbish|pigs?|donkeys?|jokers?|jokes?|noobs?|cowards?|dumbos?|dimwits?|creeps?|freaks?|psychos?|waste of (space|oxygen|time))';
+const ADJ = '(stupid|dumb|worthless|pathetic|useless|brainless|disgusting|ugly|clueless|retarded|braindead|brain dead)';
 const YOU_ARE = "(you|u|ya|ur|your|youre|you're|you are|u r|you r|you all are|you guys are)( are| r|re)?";
-const FILLER = '( (a|an|the|so|such|such an?|just|really|very|totally|total|complete|completely|utter|utterly|and|absolute|absolutely|bloody|damn|big|huge|biggest|old|little|fat|lazy|most|nothing but|as|always|still|' + ADJ.slice(1, -1) + '))*';
+const FILLER = '( (a|an|the|so|such|such an?|bunch of|pack of|noob|just|really|very|totally|total|complete|completely|utter|utterly|and|absolute|absolutely|bloody|damn|big|huge|biggest|old|little|fat|lazy|most|nothing but|as|always|still|' + ADJ.slice(1, -1) + '))*';
 const TARGETED_INSULT = [
   new RegExp(`\\b${YOU_ARE}${FILLER} ${NOUN}\\b`),
   // "you are stupid" but not "you stupid?-like talk about play": the adjective must describe "you"
   new RegExp(`\\b(you|u|you guys|you all)( are|re|'re| r)${FILLER} ${ADJ}\\b`),
   /\b(youre|you're|ur)( so| really| just| very| totally)* (stupid|dumb|worthless|pathetic|useless|brainless|disgusting|ugly|clueless)\b/,
   new RegExp(`\\b(fans?|supporters?|people|everyone here|all of (you|u))( here)? (are|r)${FILLER} (${NOUN.slice(1, -1)}|${ADJ.slice(1, -1)})\\b`),
-  /^(oh |just |please |pls |hey )*shut up\b|\bshut up (you|u|idiot|loser|moron|fool|clown)\b|\bshut (your|ur) (mouth|trap|face)\b/,
+  /\b(ur|your|you're) (mom|mum|mother|sister|family|wife) (is|are)\b/,
+  new RegExp(`^${NOUN}$`),
+  /^(oh |just |please |pls |hey )*shut up\b|\bshut the \w+ up\b|\bshut up (you|u|idiot|loser|moron|fool|clown)\b|\bshut (your|ur) (mouth|trap|face)\b/,
   /\b(no ?one|nobody)( here| in this chat)? (likes|wants|cares about|asked) (you|u)\b|\b(i|we)( all)? hate (you|u)\b|\bgo to hell\b|\b(you|u) suck\b|\bget lost (you|u|idiot|loser)\b/,
 ];
 /** Hinglish insults ("tu gadha hai", "ullu ka pattha"). */
@@ -80,6 +82,18 @@ export function normalise(text: string): string {
 /** "idiot!!!" must stay "idiot", "sh!t" must become "shit"; long repeats ("idiooot") are shortened by `flatten`. */
 const flatten = (t: string) => t.replace(/([a-z])\1{2,}/g, '$1').replace(/[^a-z']+/g, ' ').trim();
 
+/** Words people mask ("st*pid") or spell out ("d u m b"). */
+const MASKABLE = ['stupid', 'idiot', 'idiots', 'moron', 'loser', 'dumb', 'useless', 'pathetic', 'trash'];
+function unmask(t: string): string {
+  return t
+    .replace(/[a-z*#]+/g, (w) => {
+      if (!/[*#]/.test(w) || !/[a-z]/.test(w)) return w;
+      const re = new RegExp(`^${w.replace(/[*#]/g, '[a-z]')}$`);
+      return MASKABLE.find((m) => re.test(m)) ?? w;
+    })
+    .replace(/\b[a-z](?: [a-z]\b){3,}/g, (run) => run.replaceAll(' ', ''));
+}
+
 const squeeze = (t: string) => t.replace(/(.)\1+/g, '$1');
 
 function tokens(norm: string): string[] {
@@ -106,7 +120,8 @@ export function moderateByRules(text: string): ModerationResult | null {
     if (re.test(norm)) return { allowed: false, category: 'threat', reason: 'Threats are not allowed', checkedBy: 'rules' };
   }
   const flat = flatten(norm);
-  if (TARGETED_INSULT.some((re) => re.test(flat)) || HINGLISH_INSULT.test(flat)) {
+  const clear = flatten(unmask(norm));
+  if (TARGETED_INSULT.some((re) => re.test(flat) || re.test(clear)) || HINGLISH_INSULT.test(flat)) {
     return { allowed: false, category: 'harassment', reason: 'Insults aimed at other fans are not allowed', checkedBy: 'rules' };
   }
   if (HATE.test(norm)) {

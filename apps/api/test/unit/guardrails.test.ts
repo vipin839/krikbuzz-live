@@ -51,6 +51,14 @@ describe('moderation rules', () => {
     'saale kutte',
     'तू चूतिया है',
     'fu\u200bck off',
+    'you are a joke',
+    'ur mom is ugly',
+    'cyclones fans are a bunch of losers',
+    'you are d u m b',
+    'you are st*pid',
+    'shut the hell up',
+    'idiot',
+    'You’re an idiot',
   ])('blocks %s', (t) => {
     expect(moderateByRules(t)?.allowed).toBe(false);
   });
@@ -84,6 +92,13 @@ describe('moderation rules', () => {
     'yaar kya shot tha',
     'you were right about the pathetic fielding',
     'FOUR!!! come on you beauty',
+    'fans are mental about this game',
+    'is that a joke umpire',
+    'Falcons are useless at chasing',
+    'you are killing it Rathore',
+    'i m so happy we won',
+    '***',
+    'a b c d',
   ])('allows %s', (t) => {
     expect(moderateByRules(t)).toBeNull();
   });
@@ -178,6 +193,11 @@ describe('ask the match grounding', () => {
     ['Thar Falcons score?', 'innings'],
     ['who won the last game', 'result'],
     ['who is bowling', 'bowler'],
+    ['Who hit the most sixes?', null],
+    ['did anyone score a century?', null],
+    ['how many overs left', null],
+    ['how many no balls did Cyclones bowl', null],
+    ['Can Falcons win?', 'prediction'],
     ['Who has taken the most wickets?', 'best_bowler'],
     ['who got out last?', 'last_wicket'],
     ['How many extras?', 'extras'],

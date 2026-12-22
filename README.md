@@ -86,6 +86,7 @@ WebSocket `/ws?matchId=<id>&since=<seq>`. Full request/response shapes and event
 - [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md) — API and WebSocket contract
 - [docs/UI_REFERENCE_ANALYSIS.md](docs/UI_REFERENCE_ANALYSIS.md) — design direction and tokens
 - [docs/QA_REPORT.md](docs/QA_REPORT.md) — QA loop results, with per-area reports
+- [docs/REQUIREMENTS_CHECK.md](docs/REQUIREMENTS_CHECK.md) — every requirement, its proof and what is open
 - [docs/DEPLOYMENT_AZURE.md](docs/DEPLOYMENT_AZURE.md) — live setup; [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — alternative (Render + Neon)
 - [WORK_PLAN.md](WORK_PLAN.md) · [AI_USAGE_LOG.md](AI_USAGE_LOG.md)
 

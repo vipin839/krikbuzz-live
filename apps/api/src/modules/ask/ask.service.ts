@@ -30,7 +30,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const INTENTS: Intent[] = [
   {
     name: 'prediction',
-    test: /\b(who will win|will .* win|going to win|predict|forecast|chances?|probability|will (he|they|it)|next ball)\b/,
+    test: /\b(who will win|will .* win|going to win|predict|forecast|chances?|probability|can .* win|will (he|they|it)|next ball)\b/,
     answer: () => CANNOT_PREDICT,
   },
   {
@@ -123,7 +123,7 @@ const INTENTS: Intent[] = [
   },
   {
     name: 'extras',
-    test: /extras|wides?\b|no[- ]?balls?|byes/,
+    test: /\bextras?\b/,
     answer: (f) => (f.innings.length ? f.innings.map((i) => `${i.batting_team}: ${plural(i.extras, 'extra')}`).join('; ') + '.' : null),
   },
   {
@@ -203,6 +203,12 @@ function inningsAsked(q: string, f: MatchFacts): string | null {
   return `${i.batting_team}: ${i.runs}/${i.wickets} in ${i.overs} overs (run rate ${i.run_rate}).`;
 }
 
+/**
+ * Narrower than any prepared answer ("who hit the most sixes", "did anyone score a century"): only the model,
+ * reading the facts, may answer these. Without it they are refused, not answered with a nearby total.
+ */
+const TOO_SPECIFIC = /\b(century|centuries|hundred|fifty|fifties|most (sixes|fours|boundaries|dots?|extras)|wides?|no[- ]?balls?|byes|dot balls?)\b|\bovers? (are |is )?(left|remaining|to go)\b/;
+
 /** Intents that may name a player without being about that player's own figures. */
 const BEFORE_PLAYER = new Set(['prediction', 'top_scorer', 'best_bowler', 'last_over', 'last_wicket', 'striker', 'bowler']);
 
@@ -211,6 +217,10 @@ export function routeIntent(question: string, facts: MatchFacts): { intent: stri
   const hit = INTENTS.find((i) => i.test.test(q));
   if (hit?.name === 'prediction') return { intent: hit.name, draft: hit.answer(facts) };
   if (NOT_RECORDED.test(q) || OTHER_TEAMS.test(q) || namesStranger(question)) return { intent: 'unavailable', draft: null };
+  if (/\bballs? (are |is )?(left|remaining|to go)\b/.test(q) && facts.current?.target != null) {
+    return { intent: 'required', draft: INTENTS.find((i) => i.name === 'required')!.answer(facts) };
+  }
+  if (TOO_SPECIFIC.test(q)) return { intent: null, draft: null };
   const over = overAsked(q);
   if (over !== null) {
     const known = facts.last_completed_over?.over === over;

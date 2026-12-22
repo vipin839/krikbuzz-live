@@ -68,7 +68,12 @@ export class AiBudget {
 
   async allowCommentary(ball: Ball): Promise<boolean> {
     const { day, msLeft } = quotaDay(new Date());
-    const rows = await this.db.select().from(aiUsage).where(eq(aiUsage.day, day));
+    const rows = await this.db
+      .select()
+      .from(aiUsage)
+      .where(eq(aiUsage.day, day))
+      .catch((err: unknown) => (this.onError(err), null));
+    if (!rows) return false; // cannot tell what was spent: use a library line
     let fan = 0;
     let otherGames = 0;
     let commentary = 0;
