@@ -70,8 +70,8 @@ flowchart LR
 
 - **Why Render for the server:** the app needs a process that never stops (the simulator) and WebSockets that stay
   open. Vercel Functions close WebSockets at their max duration (5 min on Hobby) and would need a beta Daemon for the
-  simulator. Render runs one ordinary long-lived Node process. Free plan sleeps after 15 min without traffic →
-  uptime monitor every 5 min.
+  simulator. Render runs one ordinary long-lived Node process. The free plan sleeps after 15 min without inbound
+  traffic, so an external monitor must request `/api/health` every 5 min (see §15 for what happened without it).
 - **Why two database URLs:** Neon's `-pooler` endpoint is PgBouncer in transaction mode, which does not support
   session-level advisory locks or `LISTEN/NOTIFY`. `DATABASE_URL` (pooled) carries queries and transactions;
   `DATABASE_URL_UNPOOLED` (direct) carries migrations, the leader lock and the relay's `LISTEN` connection
@@ -430,7 +430,7 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 | Pure engine + saved state | every cricket rule unit-tested; restarts resume exactly | state stored as JSON next to the rows |
 | Row locks for sequencing and prediction locking | simple, provably race-free at this scale | the match row is a serialisation point (fine at one ball per 2.5 s) |
 | Score snapshot on every ball | clients never compute the score; replay of any ball is self-contained | a few extra columns per ball |
-| AI after commit, batched, validated | AI can never delay or corrupt the live feed; free-tier quota is enough | commentary arrives 0.5–3 s after the ball; some lines are templates |
+| AI after commit, batched, validated | AI can never delay or corrupt the live feed, and the app keeps working with no AI at all | commentary arrives 0.5–3 s after the ball; many lines are templates once the daily quota is used (§15) |
 | Deterministic Ask router + validator | no invented numbers even when the model is wrong or offline | only supported question types get rich answers |
 | Bearer token in `localStorage` | the contract specifies bearer auth | readable by injected script → strict CSP, no HTML from users |
 | One Render process (+ optional Vercel) | always-on simulator and long-lived sockets on a free tier | free tier sleeps without traffic → uptime monitor |
@@ -439,8 +439,16 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 
 ## 15. Known limitations
 - 100,000-fan capacity is a design (§13), not a measurement.
-- Free tiers: Gemini quota (commentary falls back to labelled templates), Render sleep (needs the monitor), Neon
-  compute hours (watch the Usage page).
+- **Gemini free tier: 500 requests per day** (per project and model). The per-minute budget does not protect a daily
+  limit: on 21 Dec AI commentary stopped after 28 minutes. After that commentary and summaries are labelled
+  templates, Ask uses the deterministic router, and moderation uses the rules only.
+- **Ask without the model** matches on keywords, so it can answer a nearby question instead of refusing ("Who won the
+  toss?" returned the previous game's result).
+- **Render sleep:** in the first 12.7 h the live match ran 29% of the time, in runs of about 15 minutes, because no
+  monitor request was reaching the service. Every restart resumed from the last stored ball with no `seq` gap.
+- **Neon free tier:** 100 CU-hours (400 h at 0.25 CU) and 5 GB of egress per month. A match that never stops needs about
+  186 CU-hours in a 31-day month, so this plan cannot run it non-stop.
+- `GET /balls?since=0` returns every retained ball: 5,305 balls were a 2.9 MB response.
 - The client still refetches the scorecard per ball (§13.1).
 - Not tested in Safari/Firefox or with a real screen reader.
 

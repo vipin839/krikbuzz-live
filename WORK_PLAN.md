@@ -59,19 +59,23 @@ end-to-end tests → visual refinement → deploy → docs and walkthrough prep.
 - [x] QA loop: 4 independent audits, all P0/P1 fixed, responsive 400/400, axe 0, Lighthouse 95/100 (docs/QA_REPORT.md)
 
 ### Phase 9 — Verification
-- [ ] Full test suite green in CI
+- [x] Full test suite green in CI
 - [x] 50-client run, local single instance (`docs/reports/ws-loadtest-local.md`)
 - [x] 50-client run against the follower of a 2-instance Redis setup (`docs/reports/ws-loadtest-two-instances.md`)
 - [x] Leader failover: killed the simulator instance, the other took over, seq continued without gap
-- [ ] 50-client run against the live link
+- [x] 50-client run against the live link (`docs/reports/ws-loadtest-live.md`)
 
 ### Phase 10 — Deploy
-- [ ] Docker image, always-on host, managed Postgres, AI key configured
+- [x] Docker image, managed Postgres, AI key configured
+- [ ] Host really always on (22 Dec check: the service slept, no monitor request was arriving)
+- [ ] AI budget that respects the 500 requests/day free quota
+- [ ] Database plan that lasts until 28 Feb
+- [ ] Ask fallback refuses questions the data cannot answer
 - [ ] Incognito smoke test on the live link
 
 ### Phase 11 — Submission
 - [ ] README feature status verified, ARCHITECTURE complete, AI_USAGE_LOG truthful
-- [ ] WALKTHROUGH_PREP.md
+- [x] WALKTHROUGH_PREP.md
 - [ ] Secret scan of the full git history
 
 ## Open external dependencies (need the owner)
