@@ -85,3 +85,12 @@ by hand, and what was changed or rejected. Entries are added as work happens.
 - **Did not trust the generated lines:** many claimed what one ball cannot tell ("once again", "non-striker end"). Those
   were removed; a test runs every remaining line through the validator.
 - **Checked by running:** a simulated day of 144 games, the production build with the main model refusing, all tests.
+
+### 22 Dec 2026 — bonus: offline scorecard, wicket alerts, voice
+- **Decided by me:** build all three bonus features.
+- **Delegated:** service worker, saved scorecard, Web Push, voice input and spoken answers, tests.
+- **Found by running it in a browser:** the page trusted the browser's "online" flag, which is wrong on dead Wi-Fi, and
+  the alert button waited for ever when the browser's push service was blocked. Both fixed.
+- **Older bugs found on the way:** opening the page offline and reconnecting left the ball feed almost empty; leaving Ask
+  while an answer was loading left it loading for ever.
+- **Not proven yet:** an alert arriving on a real phone, and a real microphone; the test machine has neither.

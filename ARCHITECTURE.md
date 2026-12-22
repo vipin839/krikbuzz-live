@@ -90,13 +90,14 @@ apps/api/src
   simulator/              engine.ts (pure rules), service.ts (one tx per ball), pipeline.ts (after-commit work, runner)
   events/                 outbox.ts (write + relay), bus.ts (memory/Redis), leader.ts (advisory-lock election)
   websocket/hub.ts        /ws protocol
-  modules/                auth, matches (DTOs, scorecard builder), predictions, chat, ai, ask
+  modules/                auth, matches (DTOs, scorecard builder), predictions, chat, ai, ask, push
   middleware/             auth guards, rate limiters (memory/Redis)
   app.ts · context.ts · server.ts
 apps/web/src
   stores/live-match.ts    socket + snapshot store (one per match, ref-counted)
   hooks/                  React Query hooks, live bridge (socket events → cache)
-  features/               scoreboard, commentary, scorecard, predictions, leaderboard, chat, ask, summaries, auth
+  features/               scoreboard, commentary, scorecard, predictions, leaderboard, chat, ask, summaries, alerts, auth
+  lib/offline.ts          saved copy of the score and scorecard
   components/ui           design-system kit; styles/tokens.css holds every token
 ```
 
@@ -395,7 +396,24 @@ takes over within 5 s, recovering unfinished work. Pub/sub is fire-and-forget; t
 message shows up as a `seq` gap and is backfilled from Postgres. Verified: 50 clients on the follower instance
 (p95 12 ms), and killing the leader continued the sequence with no gap.
 
-## 12. Measured results
+## 12. Bonus: installable app, wicket alerts, voice
+**Offline scorecard.** The service worker (`apps/web/pwa/sw.js`) stores only the app's own files; it never touches
+`/api` or `/ws`, so nothing private is cached. The match and scorecard are saved by the app (`lib/offline.ts`) each time
+they load. When the server can't be reached, the app shows that copy *with the time it was saved*, so old data is never
+passed off as live. On reconnect the normal replay fills in the missed balls. Each build has its own cache name; the
+page itself is always asked from the network first, so a release reaches installed apps on the next visit.
+
+**Wicket alerts** (`modules/push`). After a wicket is committed, the server sends an encrypted Web Push message to every
+subscribed browser. The ball never waits for it. Subscriptions belong to a browser, need no account, and end after
+30 minutes, because the demo match never does. The server's key pair is created once and kept in the database: nothing
+to configure, and several instances share it. Only the browser vendors' own push addresses are accepted, so the server
+can't be made to call another address.
+
+**Voice Ask** (`features/ask/useVoice.ts`). The browser turns speech into text and the question takes the same path as a
+typed one, with the same checks. A spoken question gets a spoken answer. Some browsers send the audio to their own
+speech service; our server never receives it.
+
+## 13. Measured results
 | Test | Result |
 |---|---|
 | 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-azure.md) |
@@ -406,7 +424,7 @@ message shows up as a `seq` gap and is backfilled from Postgres. Verified: 50 cl
 | Responsive / accessibility | 25 viewports × 8 routes × logged in/out: 400/400; axe 0 violations |
 Live latency includes cross-region distance and clock skew between the test machine and the server.
 
-## 13. What breaks first at 100,000 fans
+## 14. What breaks first at 100,000 fans
 Measured: 50 clients. Everything below is reasoning from the design, not a test at that scale.
 
 Per ball (every 2.5 s) the server sends one ~0.6 KB message to every fan: 100,000 sends per ball ≈ 40,000
@@ -431,23 +449,24 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 8. **LLM**: commentary is batched and one stream serves all fans; Ask is per fan → per-user rate limits and caching
    identical questions per `seq`.
 
-## 14. Trade-offs
+## 15. Trade-offs
 | Decision | Why | Cost |
 |---|---|---|
 | Native `ws`, not Socket.IO | the brief fixes a raw JSON protocol at `/ws`; any test client can speak it | reconnect, heartbeat and rooms written by hand |
-| Postgres as the source of truth for replay | durable, ordered by `seq`, one recovery path for every failure | replay reads hit the database (see §13.3) |
+| Postgres as the source of truth for replay | durable, ordered by `seq`, one recovery path for every failure | replay reads hit the database (see §14.3) |
 | Transactional outbox + single relay | an event can never describe a rolled-back change, and is never lost on a crash | small extra write per event; ordering depends on one relay |
 | Pure engine + saved state | every cricket rule unit-tested; restarts resume exactly | state stored as JSON next to the rows |
 | Row locks for sequencing and prediction locking | simple, provably race-free at this scale | the match row is a serialisation point (fine at one ball per 2.5 s) |
 | Score snapshot on every ball | clients never compute the score; replay of any ball is self-contained | a few extra columns per ball |
-| AI after commit, batched, validated | AI can never delay or corrupt the live feed, and the app keeps working with no AI at all | a live AI line arrives up to about 12 s after the ball; most balls carry library lines on a free quota (§15) |
+| AI after commit, batched, validated | AI can never delay or corrupt the live feed, and the app keeps working with no AI at all | a live AI line arrives up to about 12 s after the ball; most balls carry library lines on a free quota (§16) |
 | Deterministic Ask router + validator | no invented numbers even when the model is wrong or offline | only supported question types get rich answers |
+| Saved scorecard kept by the app, not by a service-worker API cache | the page knows the copy's age and can say so; nothing private is cached | only the score and scorecard work offline |
 | Bearer token in `localStorage` | the contract specifies bearer auth | readable by injected script → strict CSP, no HTML from users |
 | One always-on App Service instance | simulator and long-lived sockets in one place, within student credit | a release or restart pauses the match briefly; clients replay what they missed |
 | Light theme only, one bundle | brief asked for a calm light design; time | no dark mode; ~140 KB gzipped JS |
 
-## 15. Known limitations
-- 100,000-fan capacity is a design (§13), not a measurement.
+## 16. Known limitations
+- 100,000-fan capacity is a design (§14), not a measurement.
 - **Live AI commentary covers a minority of balls.** A free quota cannot pay for 34,000 balls a day. The rest carry
   library lines (§9). When both models are out of quota, summaries are deterministic, Ask uses the router and
   moderation uses the rules only.
@@ -457,7 +476,8 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 - **Chat moderation without the model** is a word list and patterns (English, Hinglish, a few Hindi words): creative
   wording can pass, and other languages are not covered.
 - `GET /balls?since=0` returns every retained ball: 5,305 balls were a 2.9 MB response.
-- The client still refetches the scorecard per ball (§13.1).
+- The client still refetches the scorecard per ball (§14.1).
+- **Wicket alerts** depend on each browser's push service. On iPhone the app must first be added to the Home Screen.
 - Not tested in Safari/Firefox or with a real screen reader.
 
 **More:** decisions in [docs/decisions/](docs/decisions/) · contract in
