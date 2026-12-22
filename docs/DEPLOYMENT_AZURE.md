@@ -3,14 +3,15 @@
 One link serves everything: web app, API, `/ws` and the simulator. Vercel is not needed.
 
 ```
-Browser ──HTTPS + WSS──▶ App Service B1 (container, always on) ──▶ PostgreSQL B1ms
+Browser ──HTTPS + WSS──▶ App Service B1 (container, always on) ──▶ PostgreSQL (burstable)
                                    ▲                  └──────────▶ Gemini API
 GitHub: push to main ─▶ build container ─▶ release (short-lived sign-in, no stored password)
 ```
 
 | File | What it does |
 |---|---|
-| [`infra/azure/main.bicep`](../infra/azure/main.bicep) | Describes the servers |
+| [`infra/azure/db.bicep`](../infra/azure/db.bicep) | Describes the database |
+| [`infra/azure/main.bicep`](../infra/azure/main.bicep) | Describes the app server and the release identity |
 | [`infra/azure/setup.sh`](../infra/azure/setup.sh) | Creates them once, from your own Azure login |
 | [`deploy-azure.yml`](../.github/workflows/deploy-azure.yml) | Releases every code change on `main`, then checks the match is moving |
 
@@ -24,8 +25,9 @@ GitHub: push to main ─▶ build container ─▶ release (short-lived sign-in,
    ```bash
    git clone --depth 1 https://github.com/vipin839/krikbuzz-live && bash krikbuzz-live/infra/azure/setup.sh
    ```
-   It finds a region your subscription allows, shows what it will create, and waits for `yes`. Then it asks for
-   the Gemini API key (typing stays hidden).
+   It shows what it will create and waits for `yes`, then asks for the Gemini API key (typing stays hidden). It
+   creates the database first, trying the regions your subscription allows until one accepts, then the app server
+   in the same region.
 4. It ends with three values. Save each one under
    [Actions secrets](https://github.com/vipin839/krikbuzz-live/settings/secrets/actions/new) with the exact name
    shown. They are identifiers, not passwords: only this repository's `azure` environment can use them.
@@ -47,10 +49,13 @@ GitHub: push to main ─▶ build container ─▶ release (short-lived sign-in,
 | Change a setting or key | Portal → the web app → **Environment variables** |
 | Remove everything | `az group delete -n krikbuzz-rg` (deletes the database too) |
 
-Running `setup.sh` again resets the settings to the values in `main.bicep` and replaces the database password. It
-keeps the link, data, login secret, AI key and running version.
+Running `setup.sh` again resets the settings to the values in `main.bicep`. It keeps the link, data, database
+password, login secret, AI key and running version.
 
 ## Trade-offs
+- **Region.** Central India refused the small database (`SkuNotAvailable`, 22 Dec 2026). Microsoft's
+  [region table](https://learn.microsoft.com/en-us/azure/postgresql/flexible-server/overview) lists none there, so the
+  script uses the nearest allowed region that has them. Fans in India see slightly more delay.
 - **One server.** A release or restart interrupts live scores briefly; clients reconnect and replay missed balls.
 - **Database reachable from inside Azure only**, protected by a generated password. A private network would be
   stricter, but adds cost and setup for a demo.

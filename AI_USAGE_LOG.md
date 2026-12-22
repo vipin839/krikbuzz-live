@@ -70,3 +70,6 @@ by hand, and what was changed or rejected. Entries are added as work happens.
   Azure CLI (first run, re-run, refusal, blocked region); a new test fails without the fix below and passes with it.
 - **Found on the way:** some proxies add a changing port to each visitor's address, which would have let every request
   dodge the per-IP login and sign-up limits.
+- **The AI got it wrong:** the first real run failed. The script trusted Azure's size list, which offered the small
+  database in Central India, but creating it was refused. It now creates the database first and moves to the next region
+  when one refuses.
