@@ -176,13 +176,16 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
       const scored = await predictions.scoreBacklog();
       const recovered = await commentary.recoverPending(DEMO_MATCH_ID, new Date(Date.now() - 15_000));
       if (scored || recovered) log.info({ scored, recovered }, 'recovered unfinished work');
+      const fillSummaries = () => void summaries.fillMissing(DEMO_MATCH_ID).catch((err) => log.warn({ err }, 'missing summaries could not be written'));
+      fillSummaries();
       if (env.SIMULATOR_ENABLED) runner.start();
-      // Leader housekeeping: retry any unscored over (a transient DB error must not leave predictions
-      // pending until the next restart), keep the outbox small, apply ball retention.
+      // Leader housekeeping: retry any unscored over and missing summary (a transient DB error must not leave
+      // predictions pending until the next restart), keep the outbox small, apply ball retention.
       let tick = 0;
       maintenance = setInterval(() => {
         tick += 1;
         void predictions.scoreBacklog().then((n) => n && kickRelay()).catch((err) => log.warn({ err }, 'score backlog failed'));
+        fillSummaries();
         if (tick % 20 === 0) {
           void relay.prune().catch(() => {});
           if (env.BALL_RETENTION_HOURS > 0) {

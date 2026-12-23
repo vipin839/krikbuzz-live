@@ -69,6 +69,8 @@ export class SummaryService {
   private rewriting = new Set<string>();
   /** Requests spent per innings, so fans coming and going never cost more than MAX_ASKS. */
   private asks = new Map<number, number>();
+  /** Innings whose summary is being written right now. */
+  private generating = new Set<number>();
 
   constructor(
     private db: Db,
@@ -137,7 +139,30 @@ export class SummaryService {
     };
   }
 
+  /** Writes the summary of a completed innings, once. */
   async generate(inningsId: number): Promise<void> {
+    if (this.generating.has(inningsId)) return;
+    this.generating.add(inningsId);
+    try {
+      await this.write(inningsId);
+    } finally {
+      this.generating.delete(inningsId);
+    }
+  }
+
+  /** Housekeeping: a restart or a database error at the end of an innings must not leave it without a summary. */
+  async fillMissing(matchId: string): Promise<void> {
+    const newest = await this.db
+      .select({ id: innings.id, summaryId: inningsSummaries.id })
+      .from(innings)
+      .leftJoin(inningsSummaries, eq(inningsSummaries.inningsId, innings.id))
+      .where(and(eq(innings.matchId, matchId), eq(innings.status, 'completed')))
+      .orderBy(desc(innings.id))
+      .limit(NEWEST);
+    for (const i of newest.reverse()) if (i.summaryId === null) await this.generate(i.id);
+  }
+
+  private async write(inningsId: number): Promise<void> {
     const [existing] = await this.db.select({ id: inningsSummaries.id }).from(inningsSummaries).where(eq(inningsSummaries.inningsId, inningsId));
     if (existing) return;
     const f = await this.facts(inningsId);
@@ -178,7 +203,7 @@ export class SummaryService {
       if (rows.length) await writeOutbox(tx, inn.matchId, { type: 'innings_summary', summary });
       return rows.length > 0;
     });
-    if (watched && !written) this.upToDate.delete(inn.matchId); // the model may only have been busy: see onBall
+    if (!written) this.upToDate.delete(inn.matchId); // let the next watched ball look again: see onBall
     if (inserted) this.opts.onWritten();
   }
 
@@ -214,7 +239,7 @@ export class SummaryService {
   /** Somebody started watching: give the newest summaries the LLM's wording. False = try again at the next ball. */
   private async rewriteNewest(matchId: string): Promise<boolean> {
     let done = true;
-    const newest = await this.db.select().from(inningsSummaries).where(eq(inningsSummaries.matchId, matchId)).orderBy(desc(inningsSummaries.id)).limit(NEWEST);
+    const newest = await this.db.select().from(inningsSummaries).where(eq(inningsSummaries.matchId, matchId)).orderBy(desc(inningsSummaries.inningsId)).limit(NEWEST);
     const spent = (id: number) => (this.asks.get(id) ?? 0) >= MAX_ASKS;
     for (const row of newest) {
       if (row.source === 'ai' || spent(row.inningsId)) continue;
@@ -239,7 +264,7 @@ export class SummaryService {
   }
 
   async list(matchId: string, limit = 6): Promise<InningsSummary[]> {
-    const rows = await this.db.select().from(inningsSummaries).where(eq(inningsSummaries.matchId, matchId)).orderBy(desc(inningsSummaries.id)).limit(limit);
+    const rows = await this.db.select().from(inningsSummaries).where(eq(inningsSummaries.matchId, matchId)).orderBy(desc(inningsSummaries.inningsId)).limit(limit);
     return rows.map(toDto);
   }
 }

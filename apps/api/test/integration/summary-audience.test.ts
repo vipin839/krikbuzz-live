@@ -135,6 +135,29 @@ describe('AI summaries only for games somebody watched', () => {
     expect(ai.asked).toBe(2);
   });
 
+  it('fills in a summary that a restart or a database error left out', async () => {
+    await start();
+    // Bowled without the pipeline: what is stored when the server stops right after the last ball.
+    while ((await h.ctx.sim.bowlNext('demo')).completedInningsId === null);
+    expect(await list()).toEqual([]);
+    await h.ctx.leader.start();
+    await waitFor(async () => (await list()).length === 1);
+    expect((await list())[0]).toMatchObject({ cycle: 1, innings: 1, source: 'template' });
+
+    // Not while the summary is already being written.
+    let release = () => {};
+    ai.gate = new Promise((r) => (release = r));
+    await arrive();
+    while ((await bowl()).completedInningsId === null);
+    await waitFor(() => ai.asked === 2); // the rewrite of the first innings, then this one
+    await h.ctx.summaries.fillMissing('demo');
+    expect(ai.asked).toBe(2);
+    release();
+    await waitFor(async () => (await list()).filter((s) => s.source === 'ai').length === 2);
+    expect((await list()).map((s) => s.innings)).toEqual([2, 1]);
+    expect(ai.asked).toBe(2);
+  });
+
   it('gives up after two unanswered requests', async () => {
     await start();
     await finishInnings();
