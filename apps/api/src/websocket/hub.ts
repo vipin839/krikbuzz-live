@@ -4,7 +4,7 @@
  * Gap-free reconnect — the order is what makes it correct:
  *   1. register the socket in the match room in CATCH-UP mode: live events are buffered, not sent
  *   2. read the high-water seq from Postgres
- *   3. replay balls (since, highWater] from Postgres in seq order, waiting for the socket to drain
+ *   3. replay balls (since, highWater] in seq order, 100 at a time (history.ts), waiting for the socket to drain
  *   4. flush the buffer: drop balls with seq <= last sent (duplicates), send the rest in order
  *   5. switch to LIVE mode
  * A ball committed during replay is either <= highWater (in the query) or published after we
@@ -15,15 +15,15 @@
  */
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { and, asc, eq, gt, lte } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { WebSocket, WebSocketServer } from 'ws';
-import type { BallMessage, ServerMessage } from '@krikbuzz/shared';
+import type { ServerMessage } from '@krikbuzz/shared';
 import type { Db } from '../database/client.js';
-import { balls, matches } from '../database/schema.js';
+import { matches } from '../database/schema.js';
 import type { BusEvent, EventBus } from '../events/bus.js';
-import { toBallDto } from '../modules/matches/ball-dto.js';
 import { stripPort } from '../utils/client-ip.js';
 import type { Logger } from '../utils/logger.js';
+import { BLOCK, BallHistory } from './history.js';
 
 /**
  * Client IP for per-IP limits. Behind `trustProxyHops` trusted proxies the real client is the entry
@@ -52,6 +52,8 @@ export interface HubOptions {
 interface Client {
   id: number;
   ws: WebSocket;
+  /** the connection under `ws`, to send many balls in one network write */
+  socket: Duplex;
   matchId: string;
   ip: string;
   mode: 'catchup' | 'live';
@@ -61,7 +63,6 @@ interface Client {
   alive: boolean;
 }
 
-const REPLAY_PAGE = 500;
 const MAX_CATCHUP_BUFFER = 10_000;
 
 export class WsHub {
@@ -73,6 +74,8 @@ export class WsHub {
   private heartbeat: NodeJS.Timeout | null = null;
   private unsubscribe: (() => void) | null = null;
   private nextId = 1;
+  private history: BallHistory;
+  private turns: Promise<void> = Promise.resolve();
   private total = 0;
   stats = { delivered: 0, replayed: 0, slowConsumersDropped: 0, gapsRepaired: 0 };
 
@@ -81,7 +84,9 @@ export class WsHub {
     private bus: EventBus,
     private log: Logger,
     private opts: HubOptions,
-  ) {}
+  ) {
+    this.history = new BallHistory(db);
+  }
 
   attach(server: Server): void {
     server.on('upgrade', (req, socket, head) => void this.onUpgrade(req, socket, head));
@@ -146,7 +151,7 @@ export class WsHub {
     });
     this.wss.handleUpgrade(req, socket, head, (ws) => {
       handedOver = true;
-      this.onConnection(ws, matchId, since, ip);
+      this.onConnection(ws, socket, matchId, since, ip);
     });
   }
 
@@ -157,8 +162,8 @@ export class WsHub {
     else this.perIp.set(ip, n);
   }
 
-  private onConnection(ws: WebSocket, matchId: string, since: number | null, ip: string) {
-    const client: Client = { id: this.nextId++, ws, matchId, ip, mode: 'catchup', lastSeq: since ?? 0, buffer: [], alive: true };
+  private onConnection(ws: WebSocket, socket: Duplex, matchId: string, since: number | null, ip: string) {
+    const client: Client = { id: this.nextId++, ws, socket, matchId, ip, mode: 'catchup', lastSeq: since ?? 0, buffer: [], alive: true };
     // Step 1: register BEFORE reading the database.
     let room = this.rooms.get(matchId);
     if (!room) this.rooms.set(matchId, (room = new Set()));
@@ -206,31 +211,45 @@ export class WsHub {
         truncatedFrom = cursor;
         cursor = highWater - this.opts.maxReplay;
       }
+      if (highWater - cursor > BLOCK) {
+        // A long way back: retention may have removed the oldest balls. Say so instead of skipping them silently.
+        const oldest = (await this.history.firstAfter(c.matchId, cursor)) ?? highWater + 1;
+        if (oldest > cursor + 1) {
+          truncatedFrom ??= cursor;
+          cursor = Math.min(oldest - 1, highWater);
+        }
+      }
     }
     if (first) {
       this.sendJson(c, { type: 'hello', matchId: c.matchId, serverSeq: highWater, replayFrom: since === null ? null : cursor, instanceId: this.opts.instanceId });
     }
     if (truncatedFrom !== null) {
-      // Bounded replay: a client that missed more than maxReplay balls is told to reload a snapshot.
+      // Not everything can be replayed: the client is told to reload a snapshot.
       this.sendJson(c, { type: 'replay_truncated', matchId: c.matchId, requestedSince: truncatedFrom, resumedFrom: cursor });
     }
     c.lastSeq = cursor;
 
     let replayed = 0;
     while (cursor < highWater) {
-      const rows = await this.db
-        .select()
-        .from(balls)
-        .where(and(eq(balls.matchId, c.matchId), gt(balls.seq, cursor), lte(balls.seq, highWater)))
-        .orderBy(asc(balls.seq))
-        .limit(REPLAY_PAGE);
-      if (rows.length === 0) break; // history pruned by retention
-      for (const r of rows) {
-        this.sendRaw(c, JSON.stringify({ type: 'ball', ...toBallDto(r) } satisfies BallMessage));
-        c.lastSeq = r.seq;
+      const block = await this.history.block(c.matchId, cursor + 1);
+      const missed = block.filter((b) => b.seq > cursor && b.seq <= highWater);
+      const next = missed[0]?.seq ?? (await this.history.firstAfter(c.matchId, cursor));
+      if (next === null || next > highWater) break;
+      if (next > cursor + 1) {
+        // The next balls were removed by retention: say so, and go on with the oldest one still stored.
+        this.sendJson(c, { type: 'replay_truncated', matchId: c.matchId, requestedSince: cursor, resumedFrom: next - 1 });
+        cursor = next - 1;
       }
-      replayed += rows.length;
-      cursor = rows[rows.length - 1]!.seq;
+      if (missed.length === 0) continue;
+      await this.myTurn();
+      c.socket.cork();
+      for (const b of missed) {
+        this.sendRaw(c, b.data);
+        c.lastSeq = b.seq;
+      }
+      c.socket.uncork();
+      replayed += missed.length;
+      cursor = missed[missed.length - 1]!.seq;
       if (!(await this.drained(c))) return;
     }
     if (c.lastSeq < highWater) c.lastSeq = highWater;
@@ -259,6 +278,11 @@ export class WsHub {
       this.sendJson(c, { type: 'replay_complete', matchId: c.matchId, lastSeq: c.lastSeq, replayed });
     }
     c.mode = 'live';
+  }
+
+  /** One block per event-loop round, whoever is catching up, so live balls go out in between. */
+  private myTurn(): Promise<void> {
+    return (this.turns = this.turns.then(() => new Promise((r) => setImmediate(r))));
   }
 
   /** Wait until the socket's send buffer is small again (back-pressure during long replays). */
@@ -308,7 +332,7 @@ export class WsHub {
     this.sendRaw(c, JSON.stringify(msg));
   }
 
-  private sendRaw(c: Client, data: string) {
+  private sendRaw(c: Client, data: string | Buffer) {
     if (c.ws.readyState !== WebSocket.OPEN) return;
     if (c.mode === 'live' && c.ws.bufferedAmount > this.opts.maxBufferedBytes) {
       // Slow consumer: drop it instead of growing memory. It reconnects with `since` and replays.
@@ -316,11 +340,12 @@ export class WsHub {
       c.ws.terminate();
       return;
     }
-    c.ws.send(data);
+    c.ws.send(data, { binary: false });
     this.stats.delivered += 1;
   }
 
   private beat() {
+    this.history.sweep();
     for (const room of this.rooms.values()) {
       for (const c of room) {
         if (!c.alive) {

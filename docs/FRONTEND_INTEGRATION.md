@@ -33,7 +33,7 @@ so a contract change breaks the build instead of silently breaking the UI.
 | GET | `/api/auth/me` | bearer | – | `{ user: PublicUser }` |
 | GET | `/api/matches` | – | – | `{ matches: MatchSummary[] }` |
 | GET | `/api/matches/:id` | – | – | `{ match: MatchSummary }` |
-| GET | `/api/matches/:id/balls?since=<seq>&limit=<n>` | – | `since` default 0, `limit` default 1000 (max 5000) | `{ balls: Ball[], hasMore, nextSince }` ascending `seq` |
+| GET | `/api/matches/:id/balls?since=<seq>&limit=<n>` | – | `since` default 0, `limit` default and max 50,000 | `{ balls: Ball[], hasMore, nextSince }` ascending `seq` |
 | GET | `/api/matches/:id/scorecard` | – | – | `{ scorecard: Scorecard }` current game, both innings |
 | GET | `/api/matches/:id/summaries` | – | – | `{ summaries: InningsSummary[] }` newest first |
 | POST | `/api/matches/:id/predictions` | bearer | `{ innings: 1\|2, over: 1..20, bucket: "0-5"\|"6-10"\|"11+" }` | 201 `{ prediction: Prediction }` |
@@ -67,7 +67,7 @@ so a contract change breaks the build instead of silently breaking the UI.
 | type | when | payload |
 |---|---|---|
 | `hello` | first message | `{ matchId, serverSeq, replayFrom, instanceId }` |
-| `replay_truncated` | gap > 2000 balls | `{ requestedSince, resumedFrom }` → reload snapshot via REST |
+| `replay_truncated` | gap > 50,000 balls, or the oldest missed balls are no longer stored | `{ requestedSince, resumedFrom }` → reload snapshot via REST |
 | `ball` | every delivery (replayed or live) | `Ball` fields + `type` |
 | `replay_complete` | after replay (when `since` given) | `{ lastSeq, replayed }` |
 | `commentary` | commentary line ready | `{ seq, commentary, commentarySource: "ai"\|"template" }` |

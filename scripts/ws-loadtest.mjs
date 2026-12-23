@@ -2,13 +2,14 @@
 /**
  * 50-client WebSocket fan-out + reconnect-replay test.
  *
- *   node scripts/ws-loadtest.mjs [baseUrl] [--clients 50] [--balls 8] [--drop 10] [--missed 4] [--report path.md]
+ *   node scripts/ws-loadtest.mjs [baseUrl] [--clients 50] [--balls 8] [--drop 10] [--missed 4] [--since 0] [--report path.md]
  *
  * 1. Opens N clients on /ws?matchId=demo, waits for `--balls` live balls.
  * 2. For every ball: checks all clients got it, measures the spread (first to last client) and,
  *    against the server timestamp, the delivery latency.
  * 3. Disconnects `--drop` clients, lets `--missed` balls pass, reconnects them with since=<last seq>
  *    and checks each received every missed ball, in order, with no duplicates, before live ones.
+ * `--since` makes the N clients join with a history: 0 is everything stored, -4000 is the last 4,000 balls.
  * Uses Node's built-in WebSocket (Node 22+). Exit code 1 on any failure.
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -24,6 +25,7 @@ const CLIENTS = Number(opt('clients', 50));
 const BALLS = Number(opt('balls', 8));
 const DROP = Number(opt('drop', 10));
 const MISSED = Number(opt('missed', 4));
+const SINCE = opt('since', null);
 const REPORT = opt('report', null);
 const wsBase = base.replace(/^http/, 'ws');
 
@@ -82,7 +84,8 @@ console.log(`target ${base} — demo match seq ${matchInfo.lastSeq}, one ball ev
 
 // ---- Phase 1: fan-out ----
 const t0 = Date.now();
-const clients = Array.from({ length: CLIENTS }, (_, i) => client(i));
+const joinSince = SINCE === null ? undefined : Number(SINCE) < 0 ? Math.max(0, matchInfo.lastSeq + Number(SINCE)) : Number(SINCE);
+const clients = Array.from({ length: CLIENTS }, (_, i) => client(i, joinSince));
 await Promise.all(clients.map((c) => c.ready));
 const connectMs = Date.now() - t0;
 const firstSeq = Math.max(...clients.map((c) => c.hello.serverSeq)) + 1;
@@ -154,7 +157,7 @@ if (REPORT) {
 
 - Target: \`${base}\`
 - Date: ${summary.date}
-- Clients: ${CLIENTS}, balls watched: ${BALLS}, reconnecting clients: ${DROP}, balls missed while offline: ≥${MISSED}
+- Clients: ${CLIENTS}, balls watched: ${BALLS}, reconnecting clients: ${DROP}, balls missed while offline: ≥${MISSED}${SINCE === null ? '' : `, joined with since=${joinSince}`}
 - Result: **${summary.passed ? 'PASSED' : 'FAILED'}**
 
 ## Fan-out

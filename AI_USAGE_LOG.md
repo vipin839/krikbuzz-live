@@ -104,3 +104,11 @@ by hand, and what was changed or rejected. Entries are added as work happens.
 - **The AI got it wrong:** it first explained missing live lines by "nobody was watching". The stored balls showed that a
   watched game gets few lines too, because of the equal share. It also counted one model's quota where the app has two.
 - **Found on the way:** a WebSocket test could fail on a slow machine because it accepted another ball's commentary.
+
+### 23 Dec 2026 — long histories without delaying the match
+- **Delegated:** a check of every requirement in the brief on the live link, and the fix for what it found.
+- **Found:** downloading a whole day of balls could delay the next ball, and 50 fans joining with `since=0` made balls more
+  than a second late. Both fixed and measured before and after (ARCHITECTURE §6 and §16).
+- **The AI got it wrong first:** its first version of the fix covered only the REST download, not the WebSocket; and its
+  first block size made a short reconnect read 500 balls for 4 missed ones. A second AI review found that a fan could miss
+  balls when old ones were deleted right after the last one seen. Tests, a measurement and that review showed it.
