@@ -39,7 +39,7 @@ fixed answer built from the same facts is used."
 is about 40,000 requests a second on the API and database. I would put those figures in the ball message. Next is the
 single Node process, then everyone reconnecting at once after a deploy."
 
-**Be honest:** I tested 50 clients on the live link (p95 191 ms). The 100,000 answer is reasoning, not a measurement.
+**Be honest:** I tested 50 clients on the live link (p95 211 ms). The 100,000 answer is reasoning, not a measurement.
 Details: ARCHITECTURE.md §14.
 
 ## Likely questions about the build
@@ -51,6 +51,7 @@ Details: ARCHITECTURE.md §14.
 | Can an over be scored twice? | No. Scoring first sets `scored_at` where it is null; only one transaction can win. | `prediction.service.ts` |
 | Why an outbox table? | The event is saved in the same transaction as the ball, so we never announce a ball that was not saved, or lose one that was. | `events/outbox.ts` |
 | Two servers: who bowls? | One holds a Postgres advisory lock. If it dies, the lock is released and the other takes over. | `events/leader.ts` |
+| Why only one server? | One is enough for this load, and a second also needs Redis: more cost and one more thing that can fail. The code already supports two: I tested 50 clients on the second server with Redis, stopped the first, and the match went on with no ball number missing. The price of one server: a release pauses the match for about 8 seconds, and clients then replay what they missed. | `events/bus.ts`, `events/leader.ts` |
 | How is admin enforced? | On the server, loading the user on every request. Signup always creates a fan. | `middleware/auth.ts` |
 | Why native `ws`, not Socket.IO? | The brief fixes a plain JSON protocol at `/ws`. | `docs/decisions/` |
 | What works offline? | The score and scorecard, saved on the device and shown with the time they were saved. API answers are not in the service worker's cache. | `apps/web/src/lib/offline.ts`, `apps/web/pwa/sw.js` |
@@ -66,7 +67,7 @@ Paths without a prefix are under `apps/api/src/`.
 2. **Gemini invented shot details.** Added a stricter prompt and a validator that rejects shot and field words.
 3. **AI commentary stopped after 28 minutes live.** I had limited requests per minute, but the free quota is 500 per
    day. Now four balls share a request, each game gets an equal share of the day, a second model takes over when the
-   first is out, and other balls use lines AI wrote in advance (labelled "Auto").
+   first is out, games nobody watches spend nothing, and other balls use lines AI wrote in advance (labelled "Auto").
 4. **The live match slept overnight.** The free host sleeps after 15 minutes without traffic and the monitor was not
    reaching it. I found it by checking the timestamps of stored balls. Nothing was lost. Fixed by moving to an always-on
    Azure server.

@@ -46,7 +46,11 @@ export interface LlmProvider {
 }
 
 export class AiUnavailableError extends Error {
-  constructor(reason: string) {
+  constructor(
+    reason: string,
+    /** false when no request reached a provider, so nothing was spent */
+    readonly sent = false,
+  ) {
     super(`AI unavailable: ${reason}`);
   }
 }
@@ -171,7 +175,7 @@ export class AiClient {
     for (let attempt = 0; attempt < this.models.length + this.opts.maxRetries; attempt++) {
       const model = this.nextModel();
       if (!model) break;
-      if (!this.take(req.priority)) throw new AiUnavailableError('request budget exhausted');
+      if (!this.take(req.priority)) throw new AiUnavailableError('request budget exhausted', attempt > 0);
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), req.timeoutMs ?? this.opts.timeoutMs);
       try {
@@ -201,7 +205,7 @@ export class AiClient {
         clearTimeout(timer);
       }
     }
-    throw new AiUnavailableError(lastErr?.message ?? 'circuit open (provider recently refused or failed)');
+    throw new AiUnavailableError(lastErr?.message ?? 'circuit open (provider recently refused or failed)', lastErr !== null);
   }
 }
 

@@ -67,9 +67,11 @@ describe('M3 websocket', () => {
     await fan.opened;
     await waitFor(() => fan.messages.some((m) => m.type === 'hello'));
     await bowl(1);
-    await waitFor(() => fan.messages.some((m) => m.type === 'commentary'));
+    // Late lines of the previous test's balls may arrive first: wait for this ball's own line.
+    const own = () => fan.messages.find((m) => m.type === 'commentary' && m.seq === fan.seqs()[0]);
+    await waitFor(() => own() !== undefined);
     const ball = fan.messages.find((m) => m.type === 'ball') as { seq: number; commentaryStatus: string };
-    const c = fan.messages.find((m) => m.type === 'commentary') as { seq: number; commentary: string; commentarySource: string };
+    const c = own() as { seq: number; commentary: string; commentarySource: string };
     expect(ball.commentaryStatus).toBe('pending'); // the ball did not wait for the LLM
     expect(c.seq).toBe(ball.seq);
     expect(c.commentary.length).toBeGreaterThan(5);

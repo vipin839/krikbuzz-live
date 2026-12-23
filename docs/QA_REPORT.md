@@ -1,10 +1,9 @@
 # QA report — Krikbuzz Live
 
-QA loop run on 21 Dec 2026 against the local build (not yet a live deployment — see
-[FINAL_RELEASE_AUDIT.md](FINAL_RELEASE_AUDIT.md)). Method: four independent, read-only review agents
-(backend, frontend, UI/UX, accessibility/responsive) audited code and the running app with the skills in
-[QA_SKILL_USAGE.md](QA_SKILL_USAGE.md); the main session fixed findings, re-ran the tests and the reviewers'
-own scripts, and committed each batch. Raw reports: [`qa/evidence/`](qa/evidence/).
+QA loop run on 21 Dec 2026 against the local build, before the first deployment. For the live site see
+[REQUIREMENTS_CHECK.md](REQUIREMENTS_CHECK.md). Method: four independent, read-only review agents
+(backend, frontend, UI/UX, accessibility/responsive) audited code and the running app; the main session fixed
+findings, re-ran the tests and the reviewers' own scripts, and committed each batch. Raw reports: [`qa/evidence/`](qa/evidence/).
 
 Status: **PASS** tested and passed · **FIXED** defect found, fixed and re-verified · **PARTIAL** improved, not
 fully resolved · **OPEN** known, not fixed (reason given) · **BLOCKED** needs something this session lacks.
@@ -61,8 +60,7 @@ No P0 or P1 finding remains open. The open items are P2/P3 trade-offs listed wit
   paces itself (`EVAL_PACE_MS`) and should be re-run once the deployment's key has its own quota.
 
 ## Not verified here (BLOCKED / not tested)
-- **Live deployment**: nothing is deployed yet → incognito check, 50 clients on the live link, restart survival: BLOCKED
-  (needs the hosting decision and accounts; see FINAL_RELEASE_AUDIT).
+- **Live deployment**: not part of this loop; done on 22 Dec, see [REQUIREMENTS_CHECK.md](REQUIREMENTS_CHECK.md).
 - Safari/WebKit and Firefox; a real screen reader (speech inferred from the accessibility tree).
 - `security-review` skill (errored: repository has no `origin/HEAD`); security checked by hand instead.
 - 100,000-fan capacity: **not tested** at that scale; only a reasoned design (ARCHITECTURE.md).

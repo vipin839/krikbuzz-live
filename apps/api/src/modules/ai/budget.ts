@@ -4,8 +4,8 @@
  *   per game = (daily quota - reserve for chat and Ask - already used by games) / games left today
  *
  * It is recomputed for every request from stored counts, so a restart cannot forget what was spent, and
- * what one game does not use (nobody was watching) is shared by the games that follow. Inside a game, two
- * requests are kept for the two innings summaries and the rest is spread over the game for live commentary.
+ * what one game does not use (an unwatched game uses nothing) is shared by the games that follow. Inside a
+ * game, two requests are kept for the two innings summaries and the rest is spread over it for live commentary.
  */
 import { eq, sql } from 'drizzle-orm';
 import type { Ball } from '@krikbuzz/shared';

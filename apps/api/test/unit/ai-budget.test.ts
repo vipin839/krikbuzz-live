@@ -17,7 +17,7 @@ describe('daily budget', () => {
     let otherGames = 0;
     for (let g = 0; g < 144; g++) {
       const share = gameShare({ dailyRequests: 500, reserve: 100, gameMs, msLeft: 86_400_000 - g * gameMs, used: { fan: 0, otherGames } });
-      const used = Math.min(share, watched(g) ? share : 2);
+      const used = Math.min(share, watched(g) ? share : 0);
       perGame.push(used);
       otherGames += used;
     }
@@ -33,8 +33,8 @@ describe('daily budget', () => {
 
   it('passes what unwatched games leave unused on to later games', () => {
     const { perGame, total } = playDay((g) => g >= 100);
-    expect(perGame[120]).toBeGreaterThan(3);
-    expect(total).toBeLessThanOrEqual(400);
+    expect(perGame[120]).toBeGreaterThanOrEqual(9); // 400 requests over the last 44 games
+    expect(total).toBe(400);
   });
 
   it('takes chat and Ask traffic above the reserve out of the games, not out of the quota', () => {

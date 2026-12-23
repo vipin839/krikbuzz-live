@@ -334,10 +334,10 @@ tests, or none. Every call goes through: a **request budget** (token bucket, `AI
 the next takes over (`AI_FALLBACK_MODEL`): free quotas are counted per model. Status is exposed so the UI can say "AI offline" instead of pretending.
 
 ### Daily budget (`modules/ai/budget.ts`)
-The free quota is 500 requests a day; about 144 games are played in a day. Every game gets an equal share:
+The free quota is 500 requests a day for each of the two models; about 144 games are played in a day. Every game gets an equal share:
 `(quota − reserve for chat and Ask − used by other games) / games left today`.
 - Counts are stored in `ai_usage`, so a restart forgets nothing. The share is recomputed for every request, so what an
-  unwatched game leaves unused is divided among the games that follow.
+  unwatched game leaves unused (all of it) is divided among the games that follow.
 - In a game, two requests are kept for the innings summaries; the rest is spread evenly from first ball to last.
 
 ### Commentary — one line per ball, never blocking
@@ -373,6 +373,11 @@ question ──▶ facts (SQL via the same scorecard builder as the UI) ──�
 ### Innings summary (G2)
 At the end of each innings: facts (totals, top batters and bowlers, best over) → LLM JSON with a summary and exactly
 three highlights → same numeric/name validation → else a deterministic summary. Stored once per innings.
+- **Only for games somebody watched.** An unwatched game gets the deterministic summary ("Auto") and spends no quota.
+- When a fan arrives after an empty period, the two newest summaries (those on the Live page) are rewritten by the LLM
+  and pushed over the WebSocket; older ones on the Ask page keep their wording. The model is asked once per innings, and
+  a second time only if it was busy (not during a longer outage), however often fans come and go.
+- A summary lost to a restart or a database error is written at startup or by the 30-second housekeeping.
 
 ### Evaluation
 `pnpm --filter @krikbuzz/api eval:ai` runs fixed cases through the real provider. Last results: Ask 15/15;
@@ -419,7 +424,7 @@ speech service; our server never receives it.
 | 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-azure.md) |
 | 50 clients, local | p95 15 ms, max 16 ms |
 | 2 instances + Redis, 50 clients on the follower | p95 12 ms; leader failover without a seq gap |
-| Automated tests | API 111 (unit, integration, WebSocket, races, regressions), web 12, shared 6; CI on every push |
+| Automated tests | API 236 (unit, integration, WebSocket, races, regressions), web 22, shared 6; CI on every push |
 | Lighthouse | mobile 95 / desktop 100; CLS 0.03 / 0.02; accessibility 100 |
 | Responsive / accessibility | 25 viewports × 8 routes × logged in/out: 400/400; axe 0 violations |
 Live latency includes cross-region distance and clock skew between the test machine and the server.

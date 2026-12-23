@@ -36,6 +36,7 @@ export class BallPipeline {
         .then(() => this.deps.kickRelay())
         .catch((err) => this.deps.log.error({ err }, 'prediction scoring failed (will be retried at startup)'));
     }
+    void this.deps.summaries.onBall(out.ball).catch((err) => this.deps.log.warn({ err }, 'innings summaries could not be rewritten'));
     if (out.completedInningsId !== null) {
       void this.deps.summaries
         .generate(out.completedInningsId)

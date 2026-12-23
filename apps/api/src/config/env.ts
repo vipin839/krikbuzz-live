@@ -76,7 +76,7 @@ const schema = z.object({
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
   /** Client-side request budget so the free tier of the provider is never exceeded. */
   AI_MAX_RPM: z.coerce.number().int().min(1).default(12),
-  /** Generate AI commentary only while at least one fan is connected (saves quota). */
+  /** Live AI commentary only while a fan is connected, AI summaries only for games a fan watched (saves quota). */
   AI_COMMENTARY_ONLY_WITH_VIEWERS: bool.default(true),
 });
 
