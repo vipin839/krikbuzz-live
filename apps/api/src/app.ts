@@ -1,12 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import compression from 'compression';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { z } from 'zod';
-import { BUCKETS } from '@krikbuzz/shared';
+import { BUCKETS, type Ball } from '@krikbuzz/shared';
 import type { Context } from './context.js';
 import { buildFacts } from './modules/ask/facts.js';
+import { BALLS_PAGE } from './modules/matches/match.service.js';
 import { isPushEndpoint } from './modules/push/push.service.js';
 import { toPublicUser } from './modules/auth/auth.service.js';
 import type { ForcedOutcome } from './simulator/engine.js';
@@ -168,8 +171,31 @@ export function buildApp(ctx: Context): express.Express {
   api.get('/matches/:id/balls', async (req, res) => {
     const id = parse(matchIdParam, req.params.id);
     const q = parse(ballsQuery, req.query);
-    const list = await ctx.matches.ballsSince(id, q.since, q.limit);
-    res.json({ balls: list, hasMore: list.length === q.limit, nextSince: list.length ? list[list.length - 1]!.seq : q.since });
+    const pages = ctx.matches.ballPages(id, q.since, q.limit);
+    const first = (await pages.next()).value ?? [];
+    if (first.length < BALLS_PAGE || q.limit <= BALLS_PAGE) {
+      return void res.json({ balls: first, hasMore: first.length === q.limit, nextSince: first.at(-1)?.seq ?? q.since });
+    }
+    // A long history: the same JSON, sent in pieces as fast as the client reads it.
+    const body = async function* () {
+      const json = (page: Ball[]) => page.map((b) => JSON.stringify(b)).join(',');
+      let count = first.length;
+      let last = first.at(-1)!.seq;
+      yield `{"balls":[${json(first)}`;
+      for await (const page of pages) {
+        count += page.length;
+        last = page.at(-1)!.seq;
+        yield `,${json(page)}`;
+      }
+      yield `],"hasMore":${count === q.limit},"nextSince":${last}}`;
+    };
+    res.type('json');
+    try {
+      await pipeline(Readable.from(body()), res);
+    } catch (err) {
+      // Too late for an error status: the connection is cut, so the client cannot take it for the whole history.
+      if ((err as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') ctx.log.error({ err, path: req.path }, 'ball history failed');
+    }
   });
 
   api.get('/matches/:id/scorecard', async (req, res) => {

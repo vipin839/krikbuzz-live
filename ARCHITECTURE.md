@@ -424,7 +424,7 @@ speech service; our server never receives it.
 | 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-azure.md) |
 | 50 clients, local | p95 15 ms, max 16 ms |
 | 2 instances + Redis, 50 clients on the follower | p95 12 ms; leader failover without a seq gap |
-| Automated tests | API 236 (unit, integration, WebSocket, races, regressions), web 22, shared 6; CI on every push |
+| Automated tests | API 248 (unit, integration, WebSocket, races, regressions), web 22, shared 6; CI on every push |
 | Lighthouse | mobile 95 / desktop 100; CLS 0.03 / 0.02; accessibility 100 |
 | Responsive / accessibility | 25 viewports × 8 routes × logged in/out: 400/400; axe 0 violations |
 Live latency includes cross-region distance and clock skew between the test machine and the server.
@@ -480,7 +480,9 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
   standby). No ball was lost. Avoid releasing while the link is being judged.
 - **Chat moderation without the model** is a word list and patterns (English, Hinglish, a few Hindi words): creative
   wording can pass, and other languages are not covered.
-- `GET /balls?since=0` returns every retained ball: 5,305 balls were a 2.9 MB response.
+- `GET /balls?since=0` returns every retained ball: a day is about 35,000 balls, roughly 20 MB before compression. It is
+  read and sent 500 balls at a time, so the live match is not held up: on one CPU core other requests waited at most
+  42 ms during a download (266 ms when it was sent in one piece).
 - The client still refetches the scorecard per ball (§14.1).
 - **Wicket alerts** depend on each browser's push service. On iPhone the app must first be added to the Home Screen.
 - Not tested in Safari/Firefox or with a real screen reader.

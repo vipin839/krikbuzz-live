@@ -11,6 +11,8 @@ import { buildInningsScorecard, type LiveCrease } from './scorecard.js';
 
 type MatchRow = typeof matches.$inferSelect;
 
+export const BALLS_PAGE = 500;
+
 /** The one over fans are invited to predict right now (the UI shows this one). */
 export function predictionWindow(st: StoredSimState | null): PredictionWindow | null {
   if (!st) return null;
@@ -101,15 +103,23 @@ export class MatchService {
     return this.toSummary(await this.getRow(matchId));
   }
 
-  async ballsSince(matchId: string, since: number, limit: number): Promise<Ball[]> {
+  /** The balls after `since`, page by page: a day of history read at once would hold up the live match. */
+  async *ballPages(matchId: string, since: number, limit: number): AsyncGenerator<Ball[]> {
     await this.getRow(matchId);
-    const rows = await this.db
-      .select()
-      .from(balls)
-      .where(and(eq(balls.matchId, matchId), gt(balls.seq, since)))
-      .orderBy(asc(balls.seq))
-      .limit(limit);
-    return rows.map(toBallDto);
+    let cursor = since;
+    for (let left = limit; left > 0; ) {
+      const size = Math.min(BALLS_PAGE, left);
+      const rows = await this.db
+        .select()
+        .from(balls)
+        .where(and(eq(balls.matchId, matchId), gt(balls.seq, cursor)))
+        .orderBy(asc(balls.seq))
+        .limit(size);
+      if (rows.length > 0) yield rows.map(toBallDto);
+      if (rows.length < size) return;
+      cursor = rows[rows.length - 1]!.seq;
+      left -= rows.length;
+    }
   }
 
   /** Scorecard of the current cycle (both innings once the chase has started). */
