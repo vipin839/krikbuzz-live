@@ -8,9 +8,17 @@ import { sleep, startHarness, waitFor, type Harness } from '../helpers.js';
 /** Writes valid summaries from the facts it is given; `bad` makes it invent a number. */
 class Writer extends MockProvider {
   bad = false;
+  /** how many of the next requests to refuse as a busy model does */
+  refuse = 0;
+  gate: Promise<void> | null = null;
   override async complete(req: CompletionRequest): Promise<string> {
     const out = await super.complete(req);
     if (!req.system.includes('[task:summary]')) return out;
+    if (this.gate) await this.gate;
+    if (this.refuse > 0) {
+      this.refuse -= 1;
+      throw Object.assign(new Error('HTTP 429'), { status: 429, retryAfterMs: 1000 });
+    }
     const f = JSON.parse(req.user.replace('FACTS:\n', '')) as { batting_team: string; runs: number; wickets: number; fours: number };
     return JSON.stringify({
       summary: `${f.batting_team} finished on ${this.bad ? 98765 : f.runs} for ${f.wickets}.`,
@@ -46,9 +54,10 @@ const bowl = () => h.ctx.pipeline.bowl('demo');
 const list = () => h.ctx.summaries.list('demo');
 /** Bowls to the end of the current innings and waits for its summary. */
 async function finishInnings() {
-  const before = (await list()).length;
+  const count = async () => (await h.ctx.summaries.list('demo', 100)).length;
+  const before = await count();
   while ((await bowl()).completedInningsId === null);
-  await waitFor(async () => (await h.ctx.summaries.list('demo', 100)).length > before);
+  await waitFor(async () => (await count()) > before);
 }
 
 afterEach(async () => {
@@ -57,7 +66,7 @@ afterEach(async () => {
 });
 
 describe('AI summaries only for games somebody watched', () => {
-  it('spends nothing on an unwatched game, then rewrites the two shown summaries once a fan arrives', async () => {
+  it('spends nothing on an unwatched game, then rewrites the two newest summaries once a fan arrives', async () => {
     await start();
     for (let i = 0; i < 3; i++) await finishInnings();
     expect((await list()).map((s) => s.source)).toEqual(['template', 'template', 'template']);
@@ -82,6 +91,62 @@ describe('AI summaries only for games somebody watched', () => {
     await sleep(100);
     const all = await h.ctx.summaries.list('demo', 100);
     expect(ai.asked).toBe(all.filter((s) => s.source === 'ai').length); // one request per innings, ever
+
+    // The next fan, after more unwatched games, gets the same.
+    await leave();
+    await bowl();
+    for (let i = 0; i < 4; i++) await finishInnings();
+    expect((await list()).slice(0, 2).map((s) => s.source)).toEqual(['template', 'template']);
+    const later = await arrive();
+    await bowl();
+    await waitFor(() => later.filter((m) => m.type === 'innings_summary').length === 2);
+    expect((await list()).slice(0, 2).map((s) => s.source)).toEqual(['ai', 'ai']);
+  });
+
+  it('never holds back a ball while the model is writing', async () => {
+    await start();
+    await finishInnings();
+    let release = () => {};
+    ai.gate = new Promise((r) => (release = r));
+    const messages = await arrive();
+    const seqs = [];
+    for (let i = 0; i < 3; i++) seqs.push((await bowl()).ball.seq);
+    await waitFor(() => messages.filter((m) => m.type === 'ball').length === 3);
+    expect(messages.filter((m) => m.type === 'ball').map((m) => (m as { seq: number }).seq)).toEqual(seqs);
+    expect((await list())[0]!.source).toBe('template');
+    expect(ai.asked).toBe(1); // and the balls did not start a second rewrite
+    release();
+    await waitFor(async () => (await list())[0]!.source === 'ai');
+  });
+
+  it('tries once more, for the same fan, after the model was busy', async () => {
+    await start();
+    await finishInnings();
+    ai.refuse = 1;
+    await arrive();
+    await bowl();
+    await waitFor(() => ai.asked === 1 && !h.ctx.ai.available);
+    await bowl();
+    await sleep(100);
+    expect(ai.asked).toBe(1); // a refusing model is left alone
+    await waitFor(() => h.ctx.ai.available);
+    await bowl();
+    await waitFor(async () => (await list())[0]!.source === 'ai');
+    expect(ai.asked).toBe(2);
+  });
+
+  it('gives up after two unanswered requests', async () => {
+    await start();
+    await finishInnings();
+    ai.refuse = 100;
+    await arrive();
+    for (let i = 0; i < 4; i++) {
+      await bowl();
+      await sleep(50);
+      await waitFor(() => h.ctx.ai.available);
+    }
+    expect(ai.asked).toBe(2);
+    expect((await list())[0]!.source).toBe('template');
   });
 
   it('writes an AI summary at the end of both innings, even when the fan left early in the game', async () => {

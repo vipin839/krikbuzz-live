@@ -75,7 +75,7 @@ so a contract change breaks the build instead of silently breaking the UI.
 | `predictions_scored` | an over finished | `{ result: OverResult, scoredCount }` |
 | `leaderboard_updated` | points changed | `{ matchId }` → refetch leaderboard |
 | `innings_completed` | innings ended | `{ cycle, innings, runs, wickets, overs, result }` |
-| `innings_summary` | summary stored | `{ summary: InningsSummary }` |
+| `innings_summary` | summary stored, or rewritten by the AI when a fan arrives: replace the one with the same `cycle` + `innings`, or refetch | `{ summary: InningsSummary }` |
 | `pong` | reply to `{"type":"ping"}` | `{ t }` |
 
 ### Client procedure (implemented in `apps/web/src/stores/live-match.ts` + `apps/web/src/hooks/useLiveMatch.ts`)

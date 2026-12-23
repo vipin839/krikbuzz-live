@@ -8,7 +8,7 @@ Checked on 22 Dec 2026 against the Round 2 brief. "Live" means tried on https://
 |---|---:|---|---|---|
 | Auth and roles (M1) | 10 | bcrypt, signed tokens, `fan`/`admin` checked on the server | Live: wrong password 401, simulate 401 without login, 403 as fan, 201 as admin | – |
 | Live feed and data (M2) | 12 | every delivery stored with an increasing `seq`; overs count legal balls only | Live: the first 3,889 balls on Azure, none missing or duplicated; scorecard compared with stored balls in tests | – |
-| Realtime (M3) | 20 | one WebSocket hub; replay from the database, then live | Live: 3 of 3 runs with 50 clients after the last release, slowest ball 279 ms; every reconnecting client got its missed balls in order | a release pauses the match for about 8 s |
+| Realtime (M3) | 20 | one WebSocket hub; replay from the database, then live | Live: 3 of 3 runs with 50 clients on 22 Dec, slowest ball 279 ms; every reconnecting client got its missed balls in order | a release pauses the match for about 8 s |
 | Predictions (M4) | 15 | locked at the over's first ball, one per fan per over, 10 / 3 / 0 points | Live: 201, duplicate 409, past over 409, bad bucket 400; races in tests | – |
 | Fan chat (M5) | 10 | 5 messages per 10 s, rules + AI moderation, 422 | Live: clean 201, abusive 422; mild English and Hinglish insults 422 | unusual wording can pass when no AI model is available |
 | AI (M6) | 18 | commentary after the ball is sent; Ask answers from stored data and is checked for invented numbers and names | Ask live: right answers, honest refusals; budget, second model and new refusals in tests | **live AI writes some balls only**, and only while someone is watching; the others get a line AI wrote in advance (free quota) |
