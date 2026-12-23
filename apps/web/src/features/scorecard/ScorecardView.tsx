@@ -142,7 +142,7 @@ function InningsCard({ inn }: { inn: InningsScorecard }) {
 
       {inn.fallOfWickets.length > 0 && (
         <div className="px-4 sm:px-5">
-          <h4 className="text-2xs font-semibold tracking-wide text-muted uppercase">Fall of wickets</h4>
+          <h3 className="text-2xs font-semibold tracking-wide text-muted uppercase">Fall of wickets</h3>
           <p className="tnum mt-1 text-sm text-ink-2">
             {inn.fallOfWickets.map((f) => `${f.runs}-${f.wicket} (${f.player}, ${f.overs})`).join(' · ')}
           </p>

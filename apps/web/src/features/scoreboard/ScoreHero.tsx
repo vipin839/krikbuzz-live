@@ -101,6 +101,8 @@ function useScoreData(matchId: string) {
   return { match, live, d, now, savedAt };
 }
 
+const matchName = (d: Derived) => d.m?.name ?? `${d.battingTeam} vs ${d.bowlingTeam}`;
+
 function chaseState(d: Derived) {
   const { score, matchOvers } = d;
   const ballsLeft = matchOvers * 6 - score.legalBalls;
@@ -151,6 +153,8 @@ function CompactScore({ d }: { d: Derived }) {
   const { need, ballsLeft, inningsDone } = chaseState(d);
   return (
     <Card as="section" aria-label="Score" className="flex items-center gap-3 px-4 py-3 lg:hidden">
+      {/* FullScore holds the visible heading, but it is hidden at this width. */}
+      <h1 className="sr-only">{matchName(d)}</h1>
       <TeamMark team={d.battingTeam} active small />
       <div className="min-w-0 flex-1">
         <p className="flex items-baseline gap-2">
@@ -179,7 +183,7 @@ function FullScore({ d, now }: { d: Derived; now: number }) {
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-3 sm:px-6">
         <StatusChip status={d.status} stale={d.stale} />
         <h1 id="scoreboard-title" className="min-w-0 truncate text-sm font-medium text-ink-2">
-          {m?.name ?? `${d.battingTeam} vs ${d.bowlingTeam}`}
+          {matchName(d)}
         </h1>
         <span className="text-sm whitespace-nowrap text-muted">
           Game {d.cycle} · {ordinal(d.innings)} innings

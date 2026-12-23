@@ -29,7 +29,7 @@ export function quotaDay(now: Date): { day: string; msLeft: number } {
   return { day: `${parts.year}-${parts.month}-${parts.day}`, msLeft: DAY_MS - elapsed };
 }
 
-export interface BudgetInput {
+interface BudgetInput {
   dailyRequests: number;
   /** kept back for chat moderation and Ask */
   reserve: number;

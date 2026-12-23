@@ -57,6 +57,42 @@ async function started() {
 }
 
 describe('LiveMatch store', () => {
+  it.each([
+    [404, 'NOT_FOUND'],
+    [400, 'BAD_REQUEST'], // "foo.bar" cannot be a match id
+  ])('a match that does not exist (%i): says so, asks once and never opens a socket', async (status, code) => {
+    const ask = vi.fn(async () => new Response(JSON.stringify({ error: { code, message: 'no such match' } }), { status }));
+    vi.stubGlobal('fetch', ask);
+    vi.useFakeTimers();
+    const m = new LiveMatch('nope');
+    const release = m.acquire();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(m.getState()).toMatchObject({ notFound: true, loaded: false });
+    expect(m.getState().status).not.toBe('reconnecting');
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(FakeSocket.all).toHaveLength(0);
+    release();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['503', 503, '{}'],
+    ['a 404 page from the host while the app restarts', 404, '<h1>404 Web Site not found</h1>'],
+  ])('%s is not "no such match": it keeps trying and recovers', async (_name, status, page) => {
+    const good = globalThis.fetch;
+    let failures = 2;
+    vi.stubGlobal('fetch', vi.fn((...a: Parameters<typeof fetch>) => (failures-- > 0 ? Promise.resolve(new Response(page, { status })) : good(...a))));
+    vi.useFakeTimers();
+    const m = new LiveMatch('demo');
+    const release = m.acquire();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(m.getState()).toMatchObject({ notFound: false, loaded: false });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(m.getState()).toMatchObject({ notFound: false, loaded: true });
+    release();
+    vi.useRealTimers();
+  });
+
   it('loads a snapshot, then connects with since = last seq', async () => {
     const { m, ws, release } = await started();
     expect(ws.url).toContain('matchId=demo&since=3');

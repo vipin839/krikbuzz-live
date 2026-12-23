@@ -10,7 +10,7 @@
  * One instance per match, shared by every component through useSyncExternalStore.
  */
 import type { Ball, ServerMessage } from '@krikbuzz/shared';
-import { api } from '../lib/api';
+import { api, ApiError, isFinal } from '../lib/api';
 
 export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
@@ -21,6 +21,8 @@ export interface LiveState {
   lastSeq: number;
   loaded: boolean;
   error: string | null;
+  /** the server says there is no such match */
+  notFound: boolean;
   lastEventAt: number | null;
   /** the newest ball that arrived live (not from a snapshot or a replay), for subtle highlighting */
   freshSeq: number | null;
@@ -37,7 +39,7 @@ const SILENCE_MS = 45_000;
 const enc = encodeURIComponent;
 
 export class LiveMatch {
-  private state: LiveState = { status: 'connecting', balls: [], lastSeq: 0, loaded: false, error: null, lastEventAt: null, freshSeq: null };
+  private state: LiveState = { status: 'connecting', balls: [], lastSeq: 0, loaded: false, error: null, notFound: false, lastEventAt: null, freshSeq: null };
   private listeners = new Set<Listener>();
   private eventListeners = new Set<EventListener>();
   private resyncListeners = new Set<() => void>();
@@ -125,10 +127,13 @@ export class LiveMatch {
       const since = Math.max(0, match.lastSeq - SNAPSHOT_BALLS);
       const { balls } = await api<{ balls: Ball[] }>(`/matches/${enc(this.matchId)}/balls?since=${since}&limit=${SNAPSHOT_BALLS}`);
       if (gen !== this.generation) return;
-      this.set({ balls: balls.slice(-MAX_BALLS), lastSeq: balls.at(-1)?.seq ?? match.lastSeq, loaded: true, error: null });
+      this.set({ balls: balls.slice(-MAX_BALLS), lastSeq: balls.at(-1)?.seq ?? match.lastSeq, loaded: true, error: null, notFound: false });
     } catch (err) {
       if (gen !== this.generation) return;
-      this.set({ error: (err as Error).message || 'Could not load the match' });
+      // 400: an address that cannot be a match id. A 404 page from the host while the app restarts does not count.
+      const notFound = isFinal(err) && [400, 404].includes((err as ApiError).status);
+      this.set({ error: (err as Error).message || 'Could not load the match', notFound });
+      if (notFound) return; // asking again cannot help
       const delay = Math.min(15_000, 1000 * 2 ** attempt);
       this.snapshotTimer = setTimeout(() => {
         this.snapshotTimer = null;
@@ -141,7 +146,7 @@ export class LiveMatch {
   }
 
   private connect() {
-    if (this.closed || (this.ws && this.ws.readyState <= WebSocket.OPEN)) return; // one socket per match
+    if (this.closed || this.state.notFound || (this.ws && this.ws.readyState <= WebSocket.OPEN)) return; // one socket per match
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.set({ status: 'offline' });
       return;
@@ -343,7 +348,7 @@ function pick(b: Ball): Pick<Ball, 'commentary' | 'commentarySource' | 'commenta
  * Where the socket lives. Same origin by default; VITE_API_URL points the web app at an API on
  * another host (e.g. a static frontend on one platform, the realtime server on another).
  */
-export function apiSocketBase(): string {
+function apiSocketBase(): string {
   const configured = import.meta.env.VITE_API_URL as string | undefined;
   if (configured) return configured.replace(/^http/, 'ws').replace(/\/$/, '');
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;

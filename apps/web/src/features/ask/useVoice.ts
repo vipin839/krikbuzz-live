@@ -37,7 +37,7 @@ export function speakable(text: string): string {
   return text.replace(/(\d+)\/(\d+)/g, (_, runs: string, wickets: string) => `${runs} for ${wickets}`);
 }
 
-export type VoiceState = 'idle' | 'listening' | 'speaking';
+type VoiceState = 'idle' | 'listening' | 'speaking';
 
 export function useVoice({ onText, onQuestion }: { onText: (t: string) => void; onQuestion: (t: string) => void }) {
   const [state, setState] = useState<VoiceState>('idle');

@@ -32,7 +32,7 @@ fixed answer built from the same facts is used."
   ("How many sixes has Kohli hit?").
 - *Weak spot, be honest:* without the model, a keyword router answers. Unusual wording gets a refusal.
 - *Open:* `apps/api/src/modules/ask/ask.service.ts`, `apps/api/src/modules/ask/facts.ts`,
-  `apps/api/src/modules/ai/commentary.ts`.
+  `apps/api/src/modules/ai/commentary-check.ts`.
 
 ### 3. What breaks first at 100,000 fans?
 **Say:** "Not the WebSockets. Each browser refetches the scorecard after every ball, so 100,000 fans every 2.5 seconds
@@ -65,6 +65,8 @@ Paths without a prefix are under `apps/api/src/`.
 1. **A client reset during the WebSocket handshake crashed the server.** There was no error handler on the raw socket
    while the server waited for the database. Added one, plus a regression test.
 2. **Gemini invented shot details.** Added a stricter prompt and a validator that rejects shot and field words.
+   A later check of a day of live lines against the stored balls found "off the mark" for a batter on 29: the model sees one
+   ball, so the validator now also rejects claims about earlier balls.
 3. **AI commentary stopped after 28 minutes live.** I had limited requests per minute, but the free quota is 500 per
    day. Now four balls share a request, each game gets an equal share of the day, a second model takes over when the
    first is out, games nobody watches spend nothing, and other balls use lines AI wrote in advance (labelled "Auto").

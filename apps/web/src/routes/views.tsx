@@ -1,7 +1,6 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { buttonClass } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { useWicketAlerts } from '../features/alerts/useWicketAlerts';
 import { WicketAlertsButton, WicketAlertsMessage } from '../features/alerts/WicketAlerts';
@@ -17,13 +16,9 @@ import { useScorecard } from '../hooks/queries';
 import { useLiveMatch } from '../hooks/useLiveMatch';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useMatchId } from './MatchLayout';
+import { PageTitle } from './PageTitle';
 
 const grid = 'grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]';
-
-/** React 19 hoists <title> into <head>: every section names itself (WCAG 2.4.2). */
-function PageTitle({ children }: { children: string }) {
-  return <title>{`${children} · Krikbuzz Live`}</title>;
-}
 
 export function LiveView() {
   const matchId = useMatchId();
@@ -151,21 +146,6 @@ export function AskView() {
       <div className="min-w-0 space-y-4 sm:space-y-6">
         <InningsSummaries matchId={matchId} limit={4} />
       </div>
-    </div>
-  );
-}
-
-export function NotFound() {
-  return (
-    <div className="mx-auto max-w-md py-16 text-center">
-      <PageTitle>Page not found</PageTitle>
-      <h1 className="text-2xl font-semibold text-ink">
-        Not <span className="font-normal text-muted">found</span>
-      </h1>
-      <p className="mt-2 text-ink-2">That page doesn't exist.</p>
-      <a href="/match/demo" className={buttonClass('primary', 'md', 'mt-6')}>
-        Go to the live match
-      </a>
     </div>
   );
 }

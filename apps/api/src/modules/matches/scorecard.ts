@@ -9,7 +9,7 @@ import { TEAMS } from '../../simulator/teams.js';
 
 type BallRow = typeof balls.$inferSelect;
 
-export interface InningsMeta {
+interface InningsMeta {
   inningsNumber: number;
   battingTeam: string;
   bowlingTeam: string;

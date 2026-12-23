@@ -38,7 +38,7 @@ export function ballLabel(b: Ball): string {
   return `${b.over - 1}.${b.ballInOver}`;
 }
 
-export function surname(name: string): string {
+function surname(name: string): string {
   return name.split(' ').slice(-1)[0] ?? name;
 }
 

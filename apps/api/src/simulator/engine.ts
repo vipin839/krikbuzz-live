@@ -48,7 +48,7 @@ export interface SimState {
   result: string | null;
 }
 
-export interface Delivery {
+interface Delivery {
   inningsNumber: 1 | 2;
   battingTeam: string;
   bowlingTeam: string;
@@ -70,7 +70,7 @@ export interface Delivery {
   target: number | null;
 }
 
-export interface BowlResult {
+interface BowlResult {
   delivery: Delivery;
   state: SimState;
   overStarted: boolean;
@@ -79,7 +79,7 @@ export interface BowlResult {
   matchCompleted: { result: string } | null;
 }
 
-export function battingTeamIndex(s: SimState): 0 | 1 {
+function battingTeamIndex(s: SimState): 0 | 1 {
   return (s.inningsNumber === 1 ? s.firstBatting : 1 - s.firstBatting) as 0 | 1;
 }
 
@@ -208,7 +208,7 @@ function outcomeFor(kind: ForcedOutcome, rng: Rng): Outcome {
   }
 }
 
-export function randomOutcome(rng: Rng): ForcedOutcome {
+function randomOutcome(rng: Rng): ForcedOutcome {
   return pick<ForcedOutcome>(rng, [
     ['wide', 3.5],
     ['no_ball', 1.2],

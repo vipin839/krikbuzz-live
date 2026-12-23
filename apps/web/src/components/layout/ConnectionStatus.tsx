@@ -23,7 +23,8 @@ export function ConnectionStatus({ matchId }: { matchId: string }) {
       {status === 'live' && <LiveDot />}
       {(status === 'connecting' || status === 'reconnecting') && <Spinner className="size-3" />}
       {status === 'offline' && <WifiOff aria-hidden className="size-3.5" />}
-      <span>{labels[status]}</span>
+      {/* On the narrowest phones the longer words would push the header out: the icon stays, the word is still read out. */}
+      <span className={cn(status !== 'live' && 'max-[359px]:sr-only')}>{labels[status]}</span>
     </span>
   );
 }

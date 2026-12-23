@@ -10,6 +10,7 @@
 import type { Logger } from '../../utils/logger.js';
 
 export interface CompletionRequest {
+  task: 'commentary' | 'summary' | 'ask' | 'moderation';
   system: string;
   user: string;
   maxTokens: number;
@@ -96,9 +97,9 @@ export class OpenAICompatibleProvider implements LlmProvider {
   }
 }
 
-export type AiState = 'disabled' | 'ok' | 'degraded' | 'unavailable';
+type AiState = 'disabled' | 'ok' | 'degraded' | 'unavailable';
 
-export interface AiStatus {
+interface AiStatus {
   provider: string;
   state: AiState;
   lastSuccessAt: string | null;

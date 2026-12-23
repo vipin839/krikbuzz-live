@@ -1,5 +1,5 @@
 /** Fictional sides for the demo match. Any resemblance to real players is coincidental. */
-export interface Team {
+interface Team {
   name: string;
   short: string;
   /** batting order, 11 players */

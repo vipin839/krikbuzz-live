@@ -1,6 +1,7 @@
 import { BarChart3, LogOut, MessageCircle, Radio, Sparkles, Target } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch as useRouteMatch } from 'react-router-dom';
+import { useMatchMissing } from '../../hooks/useLiveMatch';
 import { useAuth } from '../../stores/auth';
 import { cn } from '../../lib/cn';
 import { Button, buttonClass } from '../ui/Button';
@@ -27,7 +28,11 @@ function sections(matchId: string) {
 export function AppShell() {
   const route = useRouteMatch('/match/:matchId/*');
   const location = useLocation();
-  const matchId = route?.params.matchId ?? DEFAULT_MATCH;
+  const asked = route?.params.matchId ?? DEFAULT_MATCH;
+  const missing = useMatchMissing(asked);
+  // A match that does not exist has no sections and no connection: the menu leads to the live match instead.
+  const onMatch = route !== null && !missing;
+  const matchId = missing ? DEFAULT_MATCH : asked;
   const { user, logout } = useAuth();
   const [signedOut, setSignedOut] = useState(false);
   const items = sections(matchId);
@@ -64,7 +69,7 @@ export function AppShell() {
             </ul>
           </nav>
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            {route && <ConnectionStatus matchId={matchId} />}
+            {onMatch && <ConnectionStatus matchId={matchId} />}
             {user ? (
               <div className="flex min-w-0 items-center gap-1">
                 <span className="hidden max-w-48 min-w-0 items-center gap-1.5 text-sm text-ink-2 lg:flex" title={user.name}>
@@ -100,7 +105,7 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      {route && (
+      {onMatch && (
         <nav aria-label="Match sections" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
           <ul className="mx-auto grid max-w-2xl grid-cols-5">
             {items.map(({ to, label, icon: Icon, end }) => (

@@ -57,7 +57,7 @@ export function PredictionCard({ matchId }: { matchId: string }) {
   });
   useEffect(() => {
     submit.reset();
-  }, [windowKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [windowKey]); // a new over to predict clears the last answer
 
   const ballsLeft = latest && openOver && openOver.innings === latest.innings && openOver.over === latest.over + 1 ? 6 - latest.ballInOver : null;
   const secondsLeft = ballsLeft !== null && match.data ? Math.round((ballsLeft * match.data.ballIntervalMs) / 1000) : null;
@@ -76,7 +76,7 @@ export function PredictionCard({ matchId }: { matchId: string }) {
           <Skeleton className="h-11 w-full rounded-full" />
         ) : match.isError && !match.data ? (
           <Alert tone="danger" action={<Button size="sm" variant="secondary" onClick={() => void match.refetch()}><RefreshCw aria-hidden className="size-4" />Retry</Button>}>
-            Couldn't load the prediction openOver. {errorMessage(match.error)}
+            Couldn't load the next over to predict. {errorMessage(match.error)}
           </Alert>
         ) : !openOver ? (
           <p className="text-sm text-muted">Between games — predictions open again with the next game's first over.</p>

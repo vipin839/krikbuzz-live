@@ -11,7 +11,8 @@
 import pino from 'pino';
 import type { Ball } from '@krikbuzz/shared';
 import { loadEnv } from '../src/config/env.js';
-import { COMMENTARY_SYSTEM, promptFields, validateCommentary } from '../src/modules/ai/commentary.js';
+import { validateCommentary } from '../src/modules/ai/commentary-check.js';
+import { COMMENTARY_SYSTEM, promptFields } from '../src/modules/ai/commentary.js';
 import { ModerationService } from '../src/modules/ai/moderation.js';
 import { AiClient, OpenAICompatibleProvider } from '../src/modules/ai/provider.js';
 import { AskService } from '../src/modules/ask/ask.service.js';
@@ -54,7 +55,7 @@ async function evalCommentary() {
       await pace();
       const t = Date.now();
       try {
-        const out = await ai.complete({ system: COMMENTARY_SYSTEM, user: JSON.stringify([{ id: b.seq, ...promptFields(b) }]), maxTokens: 60, temperature: 0.8, json: true, priority: 'low' });
+        const out = await ai.complete({ task: 'commentary', system: COMMENTARY_SYSTEM, user: JSON.stringify([{ id: b.seq, ...promptFields(b) }]), maxTokens: 60, temperature: 0.8, json: true, priority: 'low' });
         lat.push(Date.now() - t);
         const line = (JSON.parse(out.replace(/^```(json)?|```$/g, '')) as { lines: { line: string }[] }).lines[0]?.line ?? '';
         const v = validateCommentary(line, b);

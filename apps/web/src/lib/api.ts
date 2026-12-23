@@ -14,6 +14,13 @@ export class ApiError extends Error {
   }
 }
 
+/** An error page from something in front of the API (a host restarting, a proxy), not an answer from the API itself. */
+const NOT_OURS = 'HTTP_ERROR';
+
+/** The server answered and will answer the same again (no such match, not allowed): trying again cannot help. */
+export const isFinal = (err: unknown): boolean =>
+  err instanceof ApiError && err.code !== NOT_OURS && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429;
+
 let getToken: () => string | null = () => null;
 let onUnauthorized: () => void = () => {};
 
@@ -46,7 +53,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (!res.ok) {
     const e = (data as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;
     if (res.status === 401 && token) onUnauthorized();
-    throw new ApiError(res.status, e?.code ?? 'HTTP_ERROR', e?.message ?? `Request failed (${res.status})`, e?.details);
+    throw new ApiError(res.status, e?.code ?? NOT_OURS, e?.message ?? `Request failed (${res.status})`, e?.details);
   }
   return data as T;
 }

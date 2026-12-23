@@ -19,8 +19,7 @@ import { AiUnavailableError, parseJsonObject, type AiClient } from './provider.j
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-const SYSTEM = `[task:summary]
-Summarise ONE completed cricket innings using ONLY the FACTS JSON.
+const SYSTEM = `Summarise ONE completed cricket innings using ONLY the FACTS JSON.
 Return JSON: {"summary": "<max 2 sentences>", "highlights": ["<h1>", "<h2>", "<h3>"]}
 Exactly 3 highlights, each one sentence, each based on a different fact. Quote numbers exactly as given.
 Never invent players, numbers, shots or events not present in FACTS.`;
@@ -34,7 +33,7 @@ const schema = z.object({ summary: z.string().min(10).max(400), highlights: z.ar
 
 type SummaryFacts = Awaited<ReturnType<SummaryService['facts']>>;
 
-export function deterministicSummary(f: NonNullable<SummaryFacts>): { summary: string; highlights: string[] } {
+function deterministicSummary(f: NonNullable<SummaryFacts>): { summary: string; highlights: string[] } {
   const top = f.top_batters[0];
   const bowl = f.top_bowlers[0];
   const summary =
@@ -217,6 +216,7 @@ export class SummaryService {
     this.asks.set(inn.id, asks + 1);
     try {
       const raw = await this.ai.complete({
+        task: 'summary',
         system: SYSTEM,
         user: `FACTS:\n${JSON.stringify(promptFacts)}`,
         maxTokens: 300,
