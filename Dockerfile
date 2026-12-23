@@ -1,6 +1,6 @@
 # Krikbuzz Live — API + WebSocket + simulator (+ the built web app, served same-origin as a fallback link).
 # Build:  docker build -t krikbuzz .
-# Run:    docker run -p 8080:8080 --env-file .env krikbuzz
+# Run it with Postgres and Redis:  docker compose --profile app up --build
 FROM node:22-slim AS build
 RUN corepack enable
 WORKDIR /app

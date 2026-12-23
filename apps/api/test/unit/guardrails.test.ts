@@ -131,6 +131,40 @@ describe('commentary guardrails', () => {
     expect(validateCommentary('Mehta drives it through the covers for four', ball)).toBeNull();
     expect(validateCommentary('Short ball from Sheikh, pulled away', ball)).toBeNull();
   });
+  it.each([
+    // Real lines from the live link that were false: the batter already had runs, or the bowler "faced" the batter.
+    'Mehta off the mark now, taking a single against Sheikh.',
+    'Sheikh delivers and Mehta takes a single to get going.',
+    'Sheikh delivers a dot ball to the new batter Mehta.',
+    'Sheikh begins his spell by keeping Mehta scoreless this delivery.',
+    'Sheikh starts the over, Mehta takes a single.',
+    'Mehta blocks Sheikh once again, ending the over scoreless.',
+    'Another boundary! Mehta takes four off Sheikh.',
+    'Two more runs for Mehta following the delivery from Sheikh.',
+    'Mehta finally collects a single off the bat.',
+    'Mehta remains scoreless against the bowling of Sheikh.',
+    'Sheikh is welcomed by Mehta with a single off the bat.',
+    'Sheikh bounces back to deny Mehta any runs.',
+    'Sheikh keeps the pressure on Mehta with a dot ball.',
+    'No runs off the bat as Sheikh faces Mehta.',
+    'Mehta concedes a bye off Sheikh.',
+    'Sheikh beats Mehta for a dot ball.',
+    'Mehta pushes Sheikh away for a single.',
+  ])('rejects what one ball cannot tell: %s', (line) => {
+    const any = { ...ball, batterRuns: 1, runs: 1 };
+    expect(validateCommentary(line, any)).toBeNull();
+  });
+  it.each([
+    'FOUR! Mehta finds the rope off Sheikh.',
+    'Sheikh runs in and Mehta cannot score any runs off the bat.',
+    'Mehta rotates the strike with one run facing Sheikh.',
+    'SIX! Mehta sends Sheikh all the way over the fence.',
+    'Bowled him! Sheikh sends Mehta back to the pavilion.',
+    'Sheikh hits the mark, no run for Mehta.',
+    'Sheikh takes the wicket, Mehta has to go.',
+  ])('keeps honest lines: %s', (line) => {
+    expect(validateCommentary(line, { ...ball, batterRuns: 1, runs: 1 })).toBe(line);
+  });
   it('template lines are always valid against their own ball', () => {
     for (const k of [0, 1, 2, 3, 4, 6]) {
       const b = { ...ball, batterRuns: k, runs: k };

@@ -10,6 +10,12 @@ export function useLiveMatch(matchId: string): LiveState {
   return useSyncExternalStore(store.subscribe, store.getState, store.getState);
 }
 
+/** True once the server has said there is no such match. Unlike useLiveMatch, does not re-render on every ball. */
+export function useMatchMissing(matchId: string): boolean {
+  const store = liveMatch(matchId);
+  return useSyncExternalStore(store.subscribe, () => store.getState().notFound);
+}
+
 /** Owns the socket for a match and turns server events into cache updates. Mount once per match. */
 export function useLiveConnection(matchId: string): void {
   const qc = useQueryClient();

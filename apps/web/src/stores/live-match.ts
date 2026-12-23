@@ -10,7 +10,7 @@
  * One instance per match, shared by every component through useSyncExternalStore.
  */
 import type { Ball, ServerMessage } from '@krikbuzz/shared';
-import { api } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 
 export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
@@ -21,6 +21,8 @@ export interface LiveState {
   lastSeq: number;
   loaded: boolean;
   error: string | null;
+  /** the server says there is no such match */
+  notFound: boolean;
   lastEventAt: number | null;
   /** the newest ball that arrived live (not from a snapshot or a replay), for subtle highlighting */
   freshSeq: number | null;
@@ -37,7 +39,7 @@ const SILENCE_MS = 45_000;
 const enc = encodeURIComponent;
 
 export class LiveMatch {
-  private state: LiveState = { status: 'connecting', balls: [], lastSeq: 0, loaded: false, error: null, lastEventAt: null, freshSeq: null };
+  private state: LiveState = { status: 'connecting', balls: [], lastSeq: 0, loaded: false, error: null, notFound: false, lastEventAt: null, freshSeq: null };
   private listeners = new Set<Listener>();
   private eventListeners = new Set<EventListener>();
   private resyncListeners = new Set<() => void>();
@@ -125,10 +127,12 @@ export class LiveMatch {
       const since = Math.max(0, match.lastSeq - SNAPSHOT_BALLS);
       const { balls } = await api<{ balls: Ball[] }>(`/matches/${enc(this.matchId)}/balls?since=${since}&limit=${SNAPSHOT_BALLS}`);
       if (gen !== this.generation) return;
-      this.set({ balls: balls.slice(-MAX_BALLS), lastSeq: balls.at(-1)?.seq ?? match.lastSeq, loaded: true, error: null });
+      this.set({ balls: balls.slice(-MAX_BALLS), lastSeq: balls.at(-1)?.seq ?? match.lastSeq, loaded: true, error: null, notFound: false });
     } catch (err) {
       if (gen !== this.generation) return;
-      this.set({ error: (err as Error).message || 'Could not load the match' });
+      const notFound = err instanceof ApiError && err.status === 404;
+      this.set({ error: (err as Error).message || 'Could not load the match', notFound });
+      if (notFound) return; // asking again cannot help
       const delay = Math.min(15_000, 1000 * 2 ** attempt);
       this.snapshotTimer = setTimeout(() => {
         this.snapshotTimer = null;
@@ -141,7 +145,7 @@ export class LiveMatch {
   }
 
   private connect() {
-    if (this.closed || (this.ws && this.ws.readyState <= WebSocket.OPEN)) return; // one socket per match
+    if (this.closed || this.state.notFound || (this.ws && this.ws.readyState <= WebSocket.OPEN)) return; // one socket per match
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.set({ status: 'offline' });
       return;

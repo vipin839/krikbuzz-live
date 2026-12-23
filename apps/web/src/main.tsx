@@ -7,9 +7,11 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { ErrorBoundary, RouteError } from './app/ErrorBoundary';
 import { AppShell } from './components/layout/AppShell';
 import { AuthPage } from './features/auth/AuthPage';
+import { isFinal } from './lib/api';
 import { registerServiceWorker } from './lib/offline';
 import { MatchLayout } from './routes/MatchLayout';
-import { AskView, ChatView, LeaderboardView, LiveView, NotFound, PredictView } from './routes/views';
+import { NotFound } from './routes/NotFound';
+import { AskView, ChatView, LeaderboardView, LiveView, PredictView } from './routes/views';
 import { AuthProvider } from './stores/auth';
 
 const DesignSystem = lazy(() => import('./routes/DesignSystem'));
@@ -17,7 +19,7 @@ const DesignSystem = lazy(() => import('./routes/DesignSystem'));
 const queryClient = new QueryClient({
   // 'always': without a connection a request fails at once with a clear message, instead of waiting silently.
   defaultOptions: {
-    queries: { retry: 2, refetchOnWindowFocus: false, networkMode: 'always', refetchOnReconnect: true },
+    queries: { retry: (failures, err) => failures < 2 && !isFinal(err), refetchOnWindowFocus: false, networkMode: 'always', refetchOnReconnect: true },
     mutations: { networkMode: 'always' },
   },
 });

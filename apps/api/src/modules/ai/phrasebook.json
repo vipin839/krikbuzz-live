@@ -5,14 +5,14 @@
     "A scoreless exchange between {bowl} and {bat}.",
     "Nothing doing for {bat} facing the bowling of {bowl}.",
     "{bowl} tests {bat} and finds no reward this time.",
-    "The scoreboard stays idle with {bat} facing {bowl}.",
+    "The scoreboard does not move with {bat} facing {bowl}.",
     "{bat} cannot find a way through against {bowl}.",
     "Excellent control shown by {bowl} to {bat}.",
     "{bowl} ensures {bat} adds nothing to the tally.",
     "The duel between {bat} and {bowl} results in nothing.",
-    "{bowl} keeps the pressure firmly on {bat}.",
+    "{bowl} keeps {bat} firmly in check.",
     "Not a single run for {bat} from {bowl}.",
-    "Everything stays the same as {bowl} bowls to {bat}."
+    "Nothing changes as {bowl} bowls to {bat}."
   ],
   "one": [
     "{bat} rotates the strike with a single.",
@@ -20,7 +20,7 @@
     "Just the single there for {bat}.",
     "They settle for a single from {bat}.",
     "{bat} picks up one run here.",
-    "{bat} nudges the total forward by one.",
+    "{bat} moves the total forward by one.",
     "A solitary run recorded by {bat}.",
     "{bat} secures a single to the tally.",
     "One run comes the way of {bat}.",
@@ -32,7 +32,7 @@
   "two": [
     "{bat} picks up a pair of runs here.",
     "A couple of runs added by {bat}.",
-    "Two more to the total for {bat}.",
+    "Two to the total for {bat}.",
     "{bat} manages to complete two runs.",
     "Two runs secured by {bat} on this occasion.",
     "There are two runs for {bat}.",
@@ -42,7 +42,7 @@
   ],
   "three": [
     "A fine three runs collected by {bat}.",
-    "Three more runs credited to {bat}.",
+    "Three runs credited to {bat}.",
     "The scoreboard moves as {bat} takes three.",
     "Three runs to {bat}.",
     "{bat} takes three.",
@@ -60,7 +60,7 @@
     "Absolutely huge from {bat} indeed.",
     "What a powerful display by {bat}.",
     "The umpire signals six runs for {bat}.",
-    "Six more added to the tally for {bat}.",
+    "Six added to the tally for {bat}.",
     "Tremendous hitting from {bat} results in six.",
     "SIX! {bat} clears the rope."
   ],
@@ -116,7 +116,7 @@
     "Run out! {bat} has to go.",
     "{bat} does not make it back and is run out.",
     "That is a run out, and {bat} departs.",
-    "Run out: the end of the innings for {bat}.",
+    "Run out: the end of the road for {bat}.",
     "{bat} is run out and has to walk back."
   ],
   "stumped": [

@@ -14,6 +14,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The server answered and will answer the same again (no such match, not allowed): trying again cannot help. */
+export const isFinal = (err: unknown): boolean => err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429;
+
 let getToken: () => string | null = () => null;
 let onUnauthorized: () => void = () => {};
 

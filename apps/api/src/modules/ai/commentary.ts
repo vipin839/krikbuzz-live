@@ -10,8 +10,8 @@
  *    (phrasebook.ts), filled in with that ball's names and shown as "Auto", never as live AI.
  *
  * Grounding: each line is generated from its own ball's fields only and validated on its own — a line
- * that mentions a number, a player or a detail (shot, length, field position) not in that ball is
- * rejected. Rejected, failed or stale balls get their library line instead.
+ * that mentions a number, a player or a detail (shot, length, field position) not in that ball, or claims
+ * something about earlier balls, is rejected. Rejected, failed or stale balls get their library line instead.
  */
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Ball, CommentarySource } from '@krikbuzz/shared';
@@ -31,7 +31,9 @@ For EACH delivery write ONE line (6-18 words) about that delivery only, using on
 Reply with JSON only: {"lines":[{"id":<id>,"line":"..."}]} with one entry per input id.
 You know ONLY: the bowler, the batter, runs off the bat, extras and their type, and the wicket (how, who, fielder).
 Never describe the shot, line, length or pace of the ball, where it went, fielding positions, the score, the over,
-records, form, earlier balls or anything else that is not in that delivery's object. Use surnames. Vary your wording. No emojis, hashtags or quotes.
+records, form, or anything else that is not in that delivery's object.
+You do not know what happened before this ball or what comes next, so never write "off the mark", "get going", "another", "again",
+"more", "remains", "finally", "new batter", "welcomed", "starts" or anything about the over, spell or pressure. The bowler bowls, the batter faces. Use surnames. Vary your wording. No emojis, hashtags or quotes.
 Examples:
 {"batter":"Kabir Rao","bowler":"Laksh Chauhan","runs_off_bat":4} -> FOUR! Rao finds the rope off Chauhan.
 {"batter":"Aarav Mehta","bowler":"Om Pareek","runs_off_bat":0} -> Pareek keeps Mehta quiet, dot ball.
@@ -48,6 +50,27 @@ export const templateCommentary = phraseFor;
 const INVENTED_DETAIL =
   /\b(cover|covers|mid-?wicket|mid-?on|mid-?off|point|square|fine leg|third man|long-?on|long-?off|slip|slips|gully|keeper's|yorker|bouncer|length|full toss|half-volley|short (?:ball|one|of)|drives?|driven|pull(?:s|ed)?|cuts?|sweeps?|swept|flick(?:s|ed)?|edge[sd]?|lofted|outside off|leg side|off side|straight|pace|spin|turn|over the bowler)\b/i;
 
+/**
+ * Claims about what happened before this ball (or comes after it). The model sees one ball, so it cannot know:
+ * on the live link it wrote "off the mark" for a batter on 29.
+ */
+const OTHER_BALLS =
+  /\b(off the mark|going|start(?:s|ed|ing)?|beg[iau]n(?:s|ning)?|open(?:s|ed|ing)|another|again|more|yet|still|finally|at last|remain(?:s|ed|ing)?|stay(?:s|ed|ing)|continu(?:es|ed|ing)|spell|sequence|innings|(?:the|this|that|his|an|new|last) over|welcom(?:es|ed|ing)|greet(?:s|ed|ing)|new|incoming|pressure|momentum|milestone|maiden|hat-?trick|half-century|century|fifty|duck|partnership|consecutive|successive|in a row|back[- ]to[- ]back|(?:bounce|fight|hit|come|storm)(?:s|ing)? back|first|second|third)\b(?! man)/i;
+/** What the batter did with the ball beyond the runs: as unknown as the shot itself. */
+const INVENTED_ACTION = /\b(push(?:es|ed|ing)?|punch(?:es|ed|ing)?|nudg(?:es|ed|ing)|clip(?:s|ped|ping)|block(?:s|ed|ing)?|defend(?:s|ed|ing)?|defensive(?:ly)?|works|worked|beats|beaten|miss(?:es|ed))\b/i;
+
+const names = (full: string, not: string) => [full, ...full.split(' ').filter((p) => !not.split(' ').includes(p))].join('|');
+/** "Iyer faces Chauhan" when Iyer is the bowler: batter and bowler swapped. */
+function rolesSwapped(text: string, b: Ball): boolean {
+  const bat = names(b.batter, b.bowler);
+  const bowl = names(b.bowler, b.batter);
+  return (
+    new RegExp(`\\b(?:face|faces|faced|facing) (?:${bat})\\b`).test(text) ||
+    new RegExp(`\\b(?:${bowl}) (?:faces|scores|collects|plays|rotates|picks up|takes (?:a (?:quick )?single|(?:one|two|three|four|six) runs?))\\b`).test(text) ||
+    new RegExp(`\\b(?:${bat}) (?:bowls|delivers|concedes|restricts|yields)\\b`).test(text)
+  );
+}
+
 /** Reject lines that state numbers, names or details that are not in this ball. */
 export { promptFields, SYSTEM as COMMENTARY_SYSTEM };
 
@@ -56,7 +79,7 @@ export function validateCommentary(line: string, b: Ball): string | null {
   if (trimmed.includes('\n')) return null; // one line only
   const text = trimmed.replace(/\s+/g, ' ').replace(/^["'“]|["'”]$/g, '').trim();
   if (!text || text.length > 200) return null;
-  if (INVENTED_DETAIL.test(text)) return null;
+  if (INVENTED_DETAIL.test(text) || INVENTED_ACTION.test(text) || OTHER_BALLS.test(text) || rolesSwapped(text, b)) return null;
   const allowedNumbers = new Set(
     [b.batterRuns, b.extras, b.runs, b.over, b.ballInOver, b.over - 1].map(String).concat([`${b.over - 1}.${b.ballInOver}`]),
   );

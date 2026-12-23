@@ -13,12 +13,14 @@ predictions with a leaderboard, moderated fan chat and "Ask the match" — drive
 |---|---|---|
 | ![Live match on a phone](docs/screenshots/match-centre-mobile.png) | ![Saved scorecard without a connection](docs/screenshots/offline-mobile.png) | ![Predict the next over](docs/screenshots/predict-mobile.png) |
 
-## Test logins
+## Test logins (live link)
 | Role | Email | Password |
 |---|---|---|
 | Fan | `fan@krikbuzz.live` | `KrikbuzzFan#2026` |
 | Admin (can call `POST /api/matches/demo/simulate`) | `admin@krikbuzz.live` | `KrikbuzzAdmin#2026` |
-Or sign up — public signup always creates a fan.
+
+Or sign up — public signup always creates a fan. A local copy uses the accounts in your `.env`
+(`fan@example.com` / `change-me-fan` and `admin@example.com` / `change-me-admin` unless you change them).
 
 ## Feature status (verified — see [docs/QA_REPORT.md](docs/QA_REPORT.md))
 | Requirement | Status | How it was verified |
@@ -53,7 +55,7 @@ docs/             Integration contract, design, QA reports, deployment, decision
 ```
 
 ## Run locally
-Requirements: Node 20+, pnpm 10, PostgreSQL 14+ (or Docker), optionally Redis.
+Requirements: Node 22.9+, pnpm 10, PostgreSQL 14+ (or Docker), optionally Redis.
 ```bash
 pnpm install
 ```
@@ -66,10 +68,18 @@ cp .env.example .env          # set JWT_SECRET; AI is optional (AI_PROVIDER=none
 ```bash
 pnpm dev                      # API on :8080 (migrates, seeds accounts, starts the simulator) + web on :5173
 ```
-Production-like: `pnpm build && pnpm start` serves API, WebSocket and the built app on one port; or
-`docker build -t krikbuzz . && docker run -p 8080:8080 --env-file .env krikbuzz`.
+Production-like, API + WebSocket + built app on http://localhost:8080 (use one of the two):
+```bash
+pnpm build && pnpm start                    # with the Postgres from above
+```
+```bash
+docker compose --profile app up --build     # everything in Docker: app, Postgres and Redis
+```
 
 ## Tests
+```bash
+docker compose exec postgres createdb -U postgres krikbuzz_test   # once: the tests use their own database
+```
 ```bash
 pnpm test                     # shared + web unit tests, API unit/integration/WebSocket/race tests (needs Postgres)
 ```

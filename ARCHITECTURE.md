@@ -7,8 +7,8 @@ live over WebSockets, predict overs, chat and ask questions answered from stored
 before anyone hears about it, and AI never sits between the simulator and the fans.
 
 Contents: 1 System · 2 Deployment · 3 Code layout · 4 Data model · 5 Ball lifecycle · 6 Realtime & reconnect ·
-7 Predictions · 8 Chat & moderation · 9 AI · 10 Auth & security · 11 Multi-instance · 12 Results ·
-13 100,000 fans · 14 Trade-offs · 15 Known limitations
+7 Predictions · 8 Chat & moderation · 9 AI · 10 Auth & security · 11 Multi-instance ·
+12 Bonus · 13 Results · 14 100,000 fans · 15 Trade-offs · 16 Known limitations
 
 ---
 
@@ -357,7 +357,8 @@ The free quota is 500 requests a day for each of the two models; about 144 games
 - **Library lines:** every other ball gets a line at once from `phrasebook.json`: lines written by AI in advance
   per kind of ball, cleared of claims one ball cannot support, checked by the same validator, filled in with the ball's own names. They are
   labelled "Auto", never as live AI, and cost no quota.
-- **Grounding:** the model sees only that ball's batter, bowler, runs, extras and wicket. Each line is validated on
+- **Grounding:** the model sees only that ball's batter, bowler, runs, extras and wicket, so claims about earlier balls ("off
+  the mark", "another") or how the ball was played are rejected too. Each line is validated on
   its own: any number or player not in that ball, or a shot/length/field-position word (which the data cannot know),
   rejects it.
 - **Fallback:** rejected, failed or stale (> 15 s) balls get their library line.
@@ -433,7 +434,7 @@ speech service; our server never receives it.
 | 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-azure.md) |
 | 50 clients, local | p95 15 ms, max 16 ms |
 | 2 instances + Redis, 50 clients on the follower | p95 12 ms; leader failover without a seq gap |
-| Automated tests | API 259 (unit, integration, WebSocket, races, regressions), web 22, shared 6; CI on every push |
+| Automated tests | API 283 (unit, integration, WebSocket, races, regressions), web 24, shared 6; CI on every push |
 | Lighthouse | mobile 95 / desktop 100; CLS 0.03 / 0.02; accessibility 100 |
 | Responsive / accessibility | 25 viewports × 8 routes × logged in/out: 400/400; axe 0 violations |
 Live latency includes cross-region distance and clock skew between the test machine and the server.
