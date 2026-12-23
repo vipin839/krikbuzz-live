@@ -158,7 +158,7 @@ describe('AI summaries only for games somebody watched', () => {
     expect(ai.asked).toBe(2);
   });
 
-  it('gives up after two unanswered requests', async () => {
+  it('gives up after two unanswered requests, saves quota during an outage, and catches up afterwards', async () => {
     await start();
     await finishInnings();
     ai.refuse = 100;
@@ -170,6 +170,23 @@ describe('AI summaries only for games somebody watched', () => {
     }
     expect(ai.asked).toBe(2);
     expect((await list())[0]!.source).toBe('template');
+
+    // Still refusing: the next innings gets one request, not two.
+    await finishInnings();
+    for (let i = 0; i < 3; i++) {
+      await waitFor(() => h.ctx.ai.available);
+      await bowl();
+      await sleep(50);
+    }
+    expect(ai.asked).toBe(3);
+
+    // Back again: the next innings is written by the AI, and so is the one the outage skipped.
+    ai.refuse = 0;
+    await finishInnings();
+    await bowl();
+    await waitFor(async () => (await list()).slice(0, 2).every((s) => s.source === 'ai'));
+    expect(ai.asked).toBe(5);
+    expect((await list()).map((s) => s.source)).toEqual(['ai', 'ai', 'template']);
   });
 
   it('writes an AI summary at the end of both innings, even when the fan left early in the game', async () => {

@@ -376,7 +376,7 @@ three highlights → same numeric/name validation → else a deterministic summa
 - **Only for games somebody watched.** An unwatched game gets the deterministic summary ("Auto") and spends no quota.
 - When a fan arrives after an empty period, the two newest summaries (those on the Live page) are rewritten by the LLM
   and pushed over the WebSocket; older ones on the Ask page keep their wording. The model is asked once per innings, and
-  a second time only if it was busy, however often fans come and go.
+  a second time only if it was busy (not during a longer outage), however often fans come and go.
 - A summary lost to a restart or a database error is written at startup or by the 30-second housekeeping.
 
 ### Evaluation

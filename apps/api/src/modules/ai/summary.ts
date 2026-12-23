@@ -69,6 +69,8 @@ export class SummaryService {
   private rewriting = new Set<string>();
   /** Requests spent per innings, so fans coming and going never cost more than MAX_ASKS. */
   private asks = new Map<number, number>();
+  /** A second request got no answer either: only first requests until the model answers again, to save the quota. */
+  private outage = false;
   /** Innings whose summary is being written right now. */
   private generating = new Set<number>();
 
@@ -211,7 +213,7 @@ export class SummaryService {
   private async askModel(f: NonNullable<SummaryFacts>) {
     const { inn, cycleNumber, ...promptFacts } = f;
     const asks = this.asks.get(inn.id) ?? 0;
-    if (!this.ai.available || asks >= MAX_ASKS) return null;
+    if (!this.ai.available || this.spent(inn.id)) return null;
     this.asks.set(inn.id, asks + 1);
     try {
       const raw = await this.ai.complete({
@@ -224,6 +226,10 @@ export class SummaryService {
         timeoutMs: 10_000,
         usage: { kind: 'summary', matchId: inn.matchId, cycle: cycleNumber },
       });
+      if (this.outage) {
+        this.outage = false;
+        this.upToDate.delete(inn.matchId); // summaries skipped during the outage get their second request
+      }
       const parsed = schema.safeParse(parseJsonObject(raw));
       const asFacts = promptFacts as unknown as Parameters<typeof validateAnswer>[1];
       if (parsed.success && [parsed.data.summary, ...parsed.data.highlights].every((t) => validateAnswer(t, asFacts, ''))) return parsed.data;
@@ -232,21 +238,25 @@ export class SummaryService {
     } catch (err) {
       if (!(err instanceof AiUnavailableError)) throw err;
       if (!err.sent) this.asks.set(inn.id, asks);
+      else if (asks > 0) this.outage = true;
     }
     return null;
+  }
+
+  private spent(inningsId: number): boolean {
+    return (this.asks.get(inningsId) ?? 0) >= (this.outage ? 1 : MAX_ASKS);
   }
 
   /** Somebody started watching: give the newest summaries the LLM's wording. False = try again at the next ball. */
   private async rewriteNewest(matchId: string): Promise<boolean> {
     let done = true;
     const newest = await this.db.select().from(inningsSummaries).where(eq(inningsSummaries.matchId, matchId)).orderBy(desc(inningsSummaries.inningsId)).limit(NEWEST);
-    const spent = (id: number) => (this.asks.get(id) ?? 0) >= MAX_ASKS;
     for (const row of newest) {
-      if (row.source === 'ai' || spent(row.inningsId)) continue;
+      if (row.source === 'ai' || this.spent(row.inningsId)) continue;
       const f = await this.facts(row.inningsId);
       const out = f && (await this.askModel(f));
       if (!out) {
-        if (f && !spent(row.inningsId)) done = false;
+        if (f && !this.spent(row.inningsId)) done = false;
         continue;
       }
       const updated = await this.db.transaction(async (tx) => {
