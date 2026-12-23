@@ -276,7 +276,9 @@ shared. A full block whose commentary is final stays in memory for a minute; the
 who arrives during a read uses the next one, so nothing published in between is missed. Blocks are sent one per
 event-loop round, so live balls go out in between. Measured on one CPU core with 35,000 stored balls and 50 fans joining
 with `since=0`: a fan already watching waited at most 13 ms for a ball (1,428 ms before) and all 50 had the whole history
-after 2.4 s (30 s before). `node scripts/ws-loadtest.mjs --since 0` repeats it.
+after 2.4 s (30 s before). What remains is the size: a full day is about 20 MB per fan, so 50 fans on one machine are
+limited by that machine and its network. `node scripts/ws-loadtest.mjs --since -5000` (the last 3.5 hours) passes from
+one machine with 604 ms as the slowest ball; `--since 0` does not.
 
 **Protection:** heartbeat ping every 25 s, dead sockets terminated; a live socket whose send buffer passes 2 MB is
 dropped (it reconnects with `since` and replays); catch-up buffer capped at 10,000 events; replay ceiling 50,000
@@ -431,7 +433,7 @@ speech service; our server never receives it.
 | 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-azure.md) |
 | 50 clients, local | p95 15 ms, max 16 ms |
 | 2 instances + Redis, 50 clients on the follower | p95 12 ms; leader failover without a seq gap |
-| Automated tests | API 255 (unit, integration, WebSocket, races, regressions), web 22, shared 6; CI on every push |
+| Automated tests | API 259 (unit, integration, WebSocket, races, regressions), web 22, shared 6; CI on every push |
 | Lighthouse | mobile 95 / desktop 100; CLS 0.03 / 0.02; accessibility 100 |
 | Responsive / accessibility | 25 viewports × 8 routes × logged in/out: 400/400; axe 0 violations |
 Live latency includes cross-region distance and clock skew between the test machine and the server.

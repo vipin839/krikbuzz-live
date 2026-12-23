@@ -110,4 +110,5 @@ by hand, and what was changed or rejected. Entries are added as work happens.
 - **Found:** downloading a whole day of balls could delay the next ball, and 50 fans joining with `since=0` made balls more
   than a second late. Both fixed and measured before and after (ARCHITECTURE §6 and §16).
 - **The AI got it wrong first:** its first version of the fix covered only the REST download, not the WebSocket; and its
-  first block size made a short reconnect read 500 balls for 4 missed ones. A test and a measurement showed it.
+  first block size made a short reconnect read 500 balls for 4 missed ones. A second AI review found that a fan could miss
+  balls when old ones were deleted right after the last one seen. Tests, a measurement and that review showed it.

@@ -212,4 +212,34 @@ describe('WebSocket fans who ask for the whole history', () => {
     expect(f.seqs).toEqual(range(121, TOTAL));
     f.ws.terminate();
   });
+
+  it.each([
+    ['part of a block is gone', 30, 30],
+    ['the rest of a block is gone', 60, 30],
+    ['more than a block is gone', 20, 150],
+  ])('sends what is still stored after a short absence: %s', async (_name, behind, extra) => {
+    // The cases build on each other: removed balls stay removed. They sit right after the last seen one; everything after them must still arrive.
+    const db = h.ctx.database.db;
+    const since = TOTAL - 203 - behind;
+    const goneTo = TOTAL - 203 + extra;
+    await db.execute(sql`delete from balls where seq > ${since} and seq <= ${goneTo}`);
+    (h.ctx.hub as unknown as { history: BallHistory }).history.sweep(Date.now() + 120_000);
+    const f = await join(since);
+    f.ws.terminate();
+    expect(f.seqs).toEqual(range(goneTo + 1, TOTAL));
+    expect(f.truncated).toMatchObject({ requestedSince: since, resumedFrom: goneTo });
+  });
+
+  it('goes on when retention removes the next balls during the replay', async () => {
+    const history = (h.ctx.hub as unknown as { history: BallHistory }).history;
+    const last = TOTAL;
+    const spy = vi.spyOn(history, 'firstAfter').mockResolvedValueOnce(131); // was true a moment ago
+    await h.ctx.database.db.execute(sql`delete from balls where seq <= 350`);
+    history.sweep(Date.now() + 120_000);
+    const f = await join(130);
+    spy.mockRestore();
+    f.ws.terminate();
+    expect(f.seqs[0]).toBe(351);
+    expect(f.seqs.at(-1)).toBe(last);
+  });
 });

@@ -233,7 +233,14 @@ export class WsHub {
     while (cursor < highWater) {
       const block = await this.history.block(c.matchId, cursor + 1);
       const missed = block.filter((b) => b.seq > cursor && b.seq <= highWater);
-      if (missed.length === 0) break; // removed by retention meanwhile
+      const next = missed[0]?.seq ?? (await this.history.firstAfter(c.matchId, cursor));
+      if (next === null || next > highWater) break;
+      if (next > cursor + 1) {
+        // The next balls were removed by retention: say so, and go on with the oldest one still stored.
+        this.sendJson(c, { type: 'replay_truncated', matchId: c.matchId, requestedSince: cursor, resumedFrom: next - 1 });
+        cursor = next - 1;
+      }
+      if (missed.length === 0) continue;
       await this.myTurn();
       c.socket.cork();
       for (const b of missed) {
