@@ -1,8 +1,10 @@
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
+import { WebSocket } from 'ws';
 import type { Ball } from '@krikbuzz/shared';
 import { BALLS_PAGE } from '../../src/modules/matches/match.service.js';
+import { BLOCK, BallHistory } from '../../src/websocket/history.js';
 import { startHarness, type Harness } from '../helpers.js';
 
 interface Reply {
@@ -20,10 +22,12 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 beforeAll(async () => {
   h = await startHarness();
   await h.ctx.pipeline.bowl('demo');
+  await h.ctx.database.db.execute(sql`update balls set commentary = 'A line.', commentary_status = 'ready', commentary_source = 'template'`);
   // Copies of the first ball: enough history for several pages.
   await h.ctx.database.db.execute(sql`
     insert into balls select (jsonb_populate_record(b, jsonb_build_object('id', 100000 + g, 'seq', g))).*
     from balls b, generate_series(2, ${TOTAL}::int) g where b.seq = 1`);
+  await h.ctx.database.db.execute(sql`update matches set last_seq = ${TOTAL}`);
 });
 afterAll(() => h.close());
 
@@ -75,6 +79,19 @@ describe('GET /balls with a long history', () => {
     expect((await fetchBalls('since=0&limit=5')).status).toBe(200);
   });
 
+  it('cuts the connection when retention removes balls the download has not reached yet', async () => {
+    const read = async () => {
+      const seen: number[] = [];
+      for await (const page of h.ctx.matches.ballPages('demo', 0, 50_000)) {
+        seen.push(...page.map((b) => b.seq));
+        if (seen.length === BALLS_PAGE) await h.ctx.database.db.execute(sql`update balls set match_id = 'gone' where seq between 1 and ${BALLS_PAGE + 100}`);
+      }
+    };
+    await h.ctx.database.db.execute(sql`insert into matches select (jsonb_populate_record(m, '{"id":"gone"}')).* from matches m where m.id = 'demo'`);
+    await expect(read()).rejects.toThrow('history was removed');
+    await h.ctx.database.db.execute(sql`update balls set match_id = 'demo' where match_id = 'gone'`);
+  });
+
   it('stops reading when the client goes away', async () => {
     let pages = 0;
     let ended = false;
@@ -99,5 +116,100 @@ describe('GET /balls with a long history', () => {
     await vi.waitFor(() => expect(ended).toBe(true));
     expect(pages).toBeLessThan(5000);
     spy.mockRestore();
+  });
+});
+
+describe('WebSocket fans who ask for the whole history', () => {
+  interface Fan {
+    seqs: number[];
+    types: string[];
+    truncated: { requestedSince: number; resumedFrom: number } | null;
+    ws: WebSocket;
+  }
+  const join = (since: number) =>
+    new Promise<Fan>((resolve, reject) => {
+      const fan: Fan = { seqs: [], types: [], truncated: null, ws: new WebSocket(`${h.wsUrl}?matchId=demo&since=${since}`) };
+      fan.ws.on('error', reject);
+      fan.ws.on('message', (raw, binary) => {
+        const m = JSON.parse(String(raw));
+        if (binary) reject(new Error('expected a text message'));
+        if (m.type === 'ball') fan.seqs.push(m.seq);
+        else fan.types.push(m.type);
+        if (m.type === 'replay_truncated') fan.truncated = m;
+        if (m.type === 'replay_complete') resolve(fan);
+      });
+    });
+
+  it('50 fans together get every ball in order and share the database reads', async () => {
+    const history = (h.ctx.hub as unknown as { history: BallHistory }).history;
+    const before = history.stats.reads;
+    const fans = await Promise.all(Array.from({ length: 50 }, () => join(0)));
+    for (const f of fans) {
+      expect(f.seqs).toEqual(range(1, TOTAL));
+      expect(f.truncated).toBeNull();
+      f.ws.terminate();
+    }
+    // Only the newest, unfinished block may be read again for fans who arrive later.
+    expect(history.stats.reads - before).toBeLessThanOrEqual(2 * Math.ceil(TOTAL / BLOCK) + 50);
+  });
+
+  it('starts in the middle of a block, and at its edges', async () => {
+    for (const since of [1, BLOCK - 1, BLOCK, BLOCK + 1, TOTAL - 1, TOTAL]) {
+      const f = await join(since);
+      expect(f.seqs).toEqual(range(since + 1, TOTAL));
+      f.ws.terminate();
+    }
+  });
+
+  it('keeps full, finished blocks only: a line still being written is read again', async () => {
+    const history = new BallHistory(h.ctx.database.db);
+    await history.block('demo', 1);
+    await history.block('demo', BLOCK);
+    expect(history.stats.reads).toBe(1);
+    await history.block('demo', TOTAL); // the newest block is not full
+    await history.block('demo', TOTAL);
+    expect(history.stats.reads).toBe(3);
+
+    const pending = (status: string) => h.ctx.database.db.execute(sql`update balls set commentary_status = ${status} where seq = ${BLOCK + 1}`);
+    await pending('pending');
+    const text = async () => String((await history.block('demo', BLOCK + 1))[0]!.data);
+    expect(await text()).toContain('"commentaryStatus":"pending"');
+    await pending('ready');
+    expect(await text()).toContain('"commentaryStatus":"ready"');
+
+    history.sweep(Date.now() + 120_000);
+    await history.block('demo', 1);
+    expect(history.stats.reads).toBe(6);
+  });
+
+  it('whoever arrives during a read shares a read that starts afterwards', async () => {
+    const history = new BallHistory(h.ctx.database.db);
+    const early = history.block('demo', TOTAL);
+    const late = [history.block('demo', TOTAL), history.block('demo', TOTAL)];
+    await Promise.all([early, ...late]);
+    expect(history.stats.reads).toBe(2);
+    expect(await late[0]).toBe(await late[1]);
+    expect(await late[0]).not.toBe(await early);
+  });
+
+  it('a failed read is not kept', async () => {
+    const history = new BallHistory(h.ctx.database.db);
+    const spy = vi.spyOn(h.ctx.database.db, 'select').mockImplementationOnce(() => {
+      throw new Error('database went away');
+    });
+    const [a, b] = await Promise.allSettled([history.block('demo', 1), history.block('demo', 1)]);
+    spy.mockRestore();
+    expect(a.status).toBe('rejected');
+    expect(b.status).toBe('fulfilled');
+    expect(await history.block('demo', 1)).toHaveLength(BLOCK);
+  });
+
+  it('says so when the oldest balls are no longer stored', async () => {
+    await h.ctx.database.db.execute(sql`delete from balls where seq <= 120`);
+    const f = await join(0);
+    expect(f.truncated).toMatchObject({ requestedSince: 0, resumedFrom: 120 });
+    // The removed balls may still be in memory: only what was promised is sent.
+    expect(f.seqs).toEqual(range(121, TOTAL));
+    f.ws.terminate();
   });
 });

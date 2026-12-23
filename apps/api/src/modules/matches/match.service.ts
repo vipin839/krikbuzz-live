@@ -115,6 +115,8 @@ export class MatchService {
         .where(and(eq(balls.matchId, matchId), gt(balls.seq, cursor)))
         .orderBy(asc(balls.seq))
         .limit(size);
+      // Balls removed by retention during a slow download: stop, rather than leave a hole nobody notices.
+      if (cursor !== since && rows.length > 0 && rows[0]!.seq !== cursor + 1) throw new Error('history was removed during the download');
       if (rows.length > 0) yield rows.map(toBallDto);
       if (rows.length < size) return;
       cursor = rows[rows.length - 1]!.seq;
