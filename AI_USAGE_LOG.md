@@ -96,4 +96,11 @@ by hand, and what was changed or rejected. Entries are added as work happens.
 - **Second review by another AI agent, after the release:** it found that a page opened on dead Wi-Fi could say LIVE and
   lose the feed's history, and that a saved scorecard could appear without its "saved" label. Both reproduced, fixed and
   covered by tests.
-- **Not proven yet:** an alert arriving on a real phone, and a real microphone; the test machine has neither.
+- **Proven later by me, not by the AI:** alerts and voice on a real phone, on the live link (23 Dec).
+
+### 23 Dec 2026 — AI quota for summaries, one server
+- **Decided by me:** AI summaries only for games somebody watched; stay with one live server.
+- **Delegated:** the change, its tests, and the cost comparison for a second server.
+- **The AI got it wrong:** it first explained missing live lines by "nobody was watching". The stored balls showed that a
+  watched game gets few lines too, because of the equal share. It also counted one model's quota where the app has two.
+- **Found on the way:** a WebSocket test could fail on a slow machine because it accepted another ball's commentary.

@@ -2,10 +2,13 @@
  * G2: when an innings ends, store a short summary and exactly three highlights.
  * Facts come from the stored balls through the scorecard builder; the LLM may only rephrase them,
  * and its JSON is rejected if it contains a number or player that is not in the facts.
+ *
+ * The free AI quota is spent on games somebody watched. An innings of an unwatched game gets the
+ * deterministic summary; when a fan arrives, the summaries the page shows are rewritten by the LLM.
  */
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { InningsSummary } from '@krikbuzz/shared';
+import type { Ball, InningsSummary } from '@krikbuzz/shared';
 import type { Db } from '../../database/client.js';
 import { balls, innings, inningsSummaries, matchCycles } from '../../database/schema.js';
 import { writeOutbox } from '../../events/outbox.js';
@@ -21,6 +24,9 @@ Summarise ONE completed cricket innings using ONLY the FACTS JSON.
 Return JSON: {"summary": "<max 2 sentences>", "highlights": ["<h1>", "<h2>", "<h3>"]}
 Exactly 3 highlights, each one sentence, each based on a different fact. Quote numbers exactly as given.
 Never invent players, numbers, shots or events not present in FACTS.`;
+
+/** How many summaries the website shows, newest first. */
+const SHOWN = 2;
 
 const schema = z.object({ summary: z.string().min(10).max(400), highlights: z.array(z.string().min(5).max(200)).length(3) });
 
@@ -42,13 +48,49 @@ export function deterministicSummary(f: NonNullable<SummaryFacts>): { summary: s
   return { summary, highlights };
 }
 
+const toDto = (r: typeof inningsSummaries.$inferSelect): InningsSummary => ({
+  matchId: r.matchId,
+  cycle: r.cycleNumber,
+  innings: r.inningsNumber,
+  battingTeam: r.battingTeam,
+  summary: r.summary,
+  highlights: r.highlights,
+  source: r.source === 'ai' ? 'ai' : 'template',
+  createdAt: r.createdAt.toISOString(),
+});
+
 export class SummaryService {
+  /** The latest game of each match that somebody watched. */
+  private watchedGame = new Map<string, number>();
+  /** Matches somebody was watching at the last ball. */
+  private present = new Set<string>();
+  /** Innings the LLM was already asked about: never ask twice, however often fans come and go. */
+  private asked = new Set<number>();
+
   constructor(
     private db: Db,
     private ai: AiClient,
     private log: Logger,
-    private onWritten: () => void,
+    private opts: {
+      /** AI only for games somebody watched: saves the provider quota */
+      onlyWithViewers: boolean;
+      hasViewers: (matchId: string) => boolean;
+      onWritten: () => void;
+    },
   ) {}
+
+  /** Called after every ball, before `generate`: notes who is watching. */
+  async onBall(ball: Ball): Promise<void> {
+    if (!this.opts.onlyWithViewers) return;
+    if (!this.opts.hasViewers(ball.matchId)) {
+      this.present.delete(ball.matchId);
+      return;
+    }
+    this.watchedGame.set(ball.matchId, ball.cycle);
+    if (this.present.has(ball.matchId)) return;
+    this.present.add(ball.matchId);
+    await this.rewriteShown(ball.matchId);
+  }
 
   async facts(inningsId: number) {
     const [inn] = await this.db.select().from(innings).where(eq(innings.id, inningsId));
@@ -89,34 +131,13 @@ export class SummaryService {
     if (existing) return;
     const f = await this.facts(inningsId);
     if (!f) return;
-    const { inn, cycleNumber, ...promptFacts } = f;
+    const { inn, cycleNumber } = f;
 
-    let out = deterministicSummary(f);
-    let source: 'ai' | 'template' = 'template';
-    if (this.ai.enabled) {
-      try {
-        const raw = await this.ai.complete({
-          system: SYSTEM,
-          user: `FACTS:\n${JSON.stringify(promptFacts)}`,
-          maxTokens: 300,
-          temperature: 0.5,
-          json: true,
-          priority: 'high',
-          timeoutMs: 10_000,
-          usage: { kind: 'summary', matchId: inn.matchId, cycle: cycleNumber },
-        });
-        const parsed = schema.safeParse(parseJsonObject(raw));
-        const asFacts = promptFacts as unknown as Parameters<typeof validateAnswer>[1];
-        if (parsed.success && [parsed.data.summary, ...parsed.data.highlights].every((t) => validateAnswer(t, asFacts, ''))) {
-          out = parsed.data;
-          source = 'ai';
-        } else {
-          this.log.warn({ inningsId }, 'innings summary failed validation, using deterministic summary');
-        }
-      } catch (err) {
-        if (!(err instanceof AiUnavailableError)) throw err;
-      }
-    }
+    // ">=": the first ball of the next game may already have been bowled while the facts were read.
+    const watched = !this.opts.onlyWithViewers || (this.watchedGame.get(inn.matchId) ?? -1) >= cycleNumber;
+    const written = watched ? await this.askModel(f) : null;
+    const out = written ?? deterministicSummary(f);
+    const source = written ? 'ai' : 'template';
 
     const summary: InningsSummary = {
       matchId: inn.matchId,
@@ -146,21 +167,59 @@ export class SummaryService {
       if (rows.length) await writeOutbox(tx, inn.matchId, { type: 'innings_summary', summary });
       return rows.length > 0;
     });
-    if (inserted) this.onWritten();
+    if (inserted) this.opts.onWritten();
+  }
+
+  /** The LLM's summary of these facts, or null if it is unavailable or says something the facts do not. */
+  private async askModel(f: NonNullable<SummaryFacts>) {
+    const { inn, cycleNumber, ...promptFacts } = f;
+    if (!this.ai.available) return null;
+    this.asked.add(inn.id);
+    try {
+      const raw = await this.ai.complete({
+        system: SYSTEM,
+        user: `FACTS:\n${JSON.stringify(promptFacts)}`,
+        maxTokens: 300,
+        temperature: 0.5,
+        json: true,
+        priority: 'high',
+        timeoutMs: 10_000,
+        usage: { kind: 'summary', matchId: inn.matchId, cycle: cycleNumber },
+      });
+      const parsed = schema.safeParse(parseJsonObject(raw));
+      const asFacts = promptFacts as unknown as Parameters<typeof validateAnswer>[1];
+      if (parsed.success && [parsed.data.summary, ...parsed.data.highlights].every((t) => validateAnswer(t, asFacts, ''))) return parsed.data;
+      this.log.warn({ inningsId: inn.id }, 'innings summary failed validation, using deterministic summary');
+    } catch (err) {
+      if (!(err instanceof AiUnavailableError)) throw err;
+    }
+    return null;
+  }
+
+  /** Somebody started watching: give the summaries on their page the LLM's wording. */
+  private async rewriteShown(matchId: string): Promise<void> {
+    const shown = await this.db.select().from(inningsSummaries).where(eq(inningsSummaries.matchId, matchId)).orderBy(desc(inningsSummaries.id)).limit(SHOWN);
+    for (const row of shown) {
+      if (row.source === 'ai' || this.asked.has(row.inningsId)) continue;
+      const f = await this.facts(row.inningsId);
+      const out = f && (await this.askModel(f));
+      if (!out) continue;
+      const updated = await this.db.transaction(async (tx) => {
+        const [r] = await tx
+          .update(inningsSummaries)
+          .set({ summary: out.summary, highlights: out.highlights, source: 'ai' })
+          .where(and(eq(inningsSummaries.id, row.id), eq(inningsSummaries.source, 'template')))
+          .returning();
+        if (r) await writeOutbox(tx, matchId, { type: 'innings_summary', summary: toDto(r) });
+        return r !== undefined;
+      });
+      if (updated) this.opts.onWritten();
+    }
   }
 
   async list(matchId: string, limit = 6): Promise<InningsSummary[]> {
     const rows = await this.db.select().from(inningsSummaries).where(eq(inningsSummaries.matchId, matchId)).orderBy(desc(inningsSummaries.id)).limit(limit);
-    return rows.map((r) => ({
-      matchId: r.matchId,
-      cycle: r.cycleNumber,
-      innings: r.inningsNumber,
-      battingTeam: r.battingTeam,
-      summary: r.summary,
-      highlights: r.highlights,
-      source: r.source === 'ai' ? 'ai' : 'template',
-      createdAt: r.createdAt.toISOString(),
-    }));
+    return rows.map(toDto);
   }
 }
 

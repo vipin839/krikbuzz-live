@@ -148,14 +148,17 @@ export async function createContext(env: Env, overrides: ContextOverrides = {}):
     }, 10_000);
   }
 
-  const commentary = new CommentaryService(db, ai, log, {
+  const audience = {
     onlyWithViewers: env.AI_COMMENTARY_ONLY_WITH_VIEWERS,
-    hasViewers: (m) => hub.viewers(m) > 0 || remoteViewers.has(m),
+    hasViewers: (m: string) => hub.viewers(m) > 0 || remoteViewers.has(m),
+  };
+  const commentary = new CommentaryService(db, ai, log, {
+    ...audience,
     batchWaitMs: env.AI_COMMENTARY_BATCH_WAIT_MS,
     withinBudget: (ball) => budget.allowCommentary(ball),
     onWritten: kickRelay,
   });
-  const summaries = new SummaryService(db, ai, log, kickRelay);
+  const summaries = new SummaryService(db, ai, log, { ...audience, onWritten: kickRelay });
   const ask = new AskService(ai, log);
   const chat = new ChatService(db, limiter('chat', env.CHAT_RATE_LIMIT, env.CHAT_RATE_WINDOW_MS), moderation, kickRelay);
   const push = new PushService(db, log, overrides.pushSender);

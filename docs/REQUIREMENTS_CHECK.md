@@ -23,16 +23,16 @@ and answered live. Balls come every 2.5 s (limit 3 s). In the first 3,889 balls 
 | Item | State |
 |---|---|
 | G1 Two instances with Redis | works in tests with two servers; the live link runs one |
-| G2 Innings summary, 3 highlights | live |
+| G2 Innings summary, 3 highlights | live; AI wording for games somebody watched, an automatic summary otherwise |
 | Offline scorecard (installable app) | built; checked in a real browser: offline reload, honest "saved at" note, recovery |
-| Push for wickets | built; tested up to the browser's push service; a real phone still to be tried on the live link |
-| Voice Ask | built; tested with simulated speech; a real microphone still to be tried |
+| Push for wickets | live; the owner received alerts on a phone on 23 Dec |
+| Voice Ask | live; the owner used it by voice on a phone on 23 Dec |
 
 ## Submission checklist
 | Item | State |
 |---|---|
 | Public repo, started after 21 Dec | yes |
-| Commits across the 5 days | 21 and 22 Dec so far |
+| Commits across the 5 days | 21, 22 and 23 Dec so far |
 | No secrets in the repo or its history | history searched for key and connection-string patterns: none |
 | Live link in an incognito window | works in a fresh browser without login |
 | README: setup, `.env.example`, test logins, feature status, AI usage log | yes |

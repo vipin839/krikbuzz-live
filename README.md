@@ -31,10 +31,10 @@ Or sign up — public signup always creates a fan.
 | M6 AI commentary / Ask the match | ✅ within a free quota | the daily Gemini quota is shared equally between games: some balls get a live AI line ("AI"), the others a line AI wrote in advance ("Auto") ([how](ARCHITECTURE.md#9-ai)); commentary off the live path and validated per ball; answers from SQL facts with numeric/name validation and honest refusals |
 | M7 Product quality | ✅ | responsive 400/400 cells, axe 0 violations, Lighthouse 95 mobile / 100 desktop, loading/empty/error states |
 | G1 Redis 2-instance fan-out | ✅ (local) | 2 instances + Redis, 50 clients on the follower; leader failover without a seq gap |
-| G2 AI innings summary | ✅ | 3 highlights + summary per innings, validated against stored facts, deterministic fallback |
+| G2 AI innings summary | ✅ | 3 highlights + summary per innings, validated against stored facts; AI wording for games somebody watched, a deterministic summary otherwise |
 | Bonus: installable app, offline scorecard | ✅ | reload without a connection shows the last score and full scorecard with the time they were saved; checked in Chromium |
-| Bonus: push alerts for wickets | ✅ (delivery to a real phone to be confirmed) | "Alerts" button; one alert per wicket, off the live path, ends after 30 minutes; server side and display tested separately |
-| Bonus: voice "Ask the match" | ✅ where the browser supports it | microphone button in Ask; same checks as a typed question; the answer is read aloud |
+| Bonus: push alerts for wickets | ✅ | "Alerts" button; one alert per wicket, off the live path, ends after 30 minutes; received on a real phone from the live link |
+| Bonus: voice "Ask the match" | ✅ where the browser supports it | microphone button in Ask, tried on a real phone; same checks as a typed question; the answer is read aloud |
 | Live deployment | ✅ | Azure App Service + PostgreSQL (UAE North), always on; 50 clients on the live link: p95 211 ms, 10 reconnects gap-free ([report](docs/reports/ws-loadtest-azure.md)) |
 
 ## Stack
