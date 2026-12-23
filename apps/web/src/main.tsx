@@ -39,6 +39,7 @@ const router = createBrowserRouter([
           { path: 'leaderboard', element: <LeaderboardView /> },
           { path: 'chat', element: <ChatView /> },
           { path: 'ask', element: <AskView /> },
+          { path: '*', element: <NotFound /> },
         ],
       },
       { path: 'login', element: <AuthPage mode="login" /> },

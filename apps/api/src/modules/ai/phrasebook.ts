@@ -24,6 +24,18 @@ export const KINDS = {
 } satisfies Record<string, { describe: string; want: number; needs: string[] }>;
 export type PhraseKind = keyof typeof KINDS;
 
+/** An example ball of one kind, to check library lines against the rules for that kind of ball. */
+export function sampleBall(kind: PhraseKind): Ball {
+  const runs = { one: 1, two: 2, three: 3, four: 4, six: 6 }[kind as string] ?? 0;
+  const extraType = kind === 'wide' || kind === 'no_ball' ? kind : null;
+  const out = ['bowled', 'caught', 'lbw', 'run_out', 'stumped'].includes(kind);
+  return {
+    seq: 1, over: 4, ballInOver: 3, batter: 'Aarav Mehta', nonStriker: 'Kabir Rao', bowler: 'Ayaan Sheikh',
+    batterRuns: runs, extras: extraType ? 1 : 0, extraType, runs: extraType ? 1 : runs, isLegal: !extraType,
+    wicket: out ? { kind, playerOut: 'Aarav Mehta', fielder: 'Om Pareek' } : null,
+  } as unknown as Ball;
+}
+
 const surname = (full: string) => full.split(' ').slice(-1)[0] ?? full;
 
 export function fill(line: string, b: Ball): string {

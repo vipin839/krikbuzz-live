@@ -114,5 +114,5 @@ by hand, and what was changed or rejected. Entries are added as work happens.
   balls when old ones were deleted right after the last one seen. Tests, a measurement and that review showed it.
 - **AI commentary that was wrong:** I had the 2,230 live AI lines of one day compared with the stored balls. Some claimed things one
   ball cannot tell ("off the mark" for a batter on 29, the bowler "facing" the batter). The checker now rejects claims about
-  earlier balls, how the ball was played and swapped roles (14 % of that day's lines), and the instructions forbid them.
+  earlier balls, how the ball was played and swapped roles (17 % of that day's lines), and the instructions forbid them.
 - **Run for the first time as written:** the README's production and Docker commands. Both had failed; fixed and run in a clean copy.

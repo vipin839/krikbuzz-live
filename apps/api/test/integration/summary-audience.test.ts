@@ -13,7 +13,7 @@ class Writer extends MockProvider {
   gate: Promise<void> | null = null;
   override async complete(req: CompletionRequest): Promise<string> {
     const out = await super.complete(req);
-    if (!req.system.includes('[task:summary]')) return out;
+    if (req.task !== 'summary') return out;
     if (this.gate) await this.gate;
     if (this.refuse > 0) {
       this.refuse -= 1;
@@ -26,7 +26,7 @@ class Writer extends MockProvider {
     });
   }
   get asked() {
-    return this.calls.filter((c) => c.system.includes('[task:summary]')).length;
+    return this.calls.filter((c) => c.task === 'summary').length;
   }
 }
 

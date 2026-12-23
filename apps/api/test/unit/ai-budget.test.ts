@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import pino from 'pino';
 import type { Ball } from '@krikbuzz/shared';
 import { commentaryAllowance, gameShare, quotaDay } from '../../src/modules/ai/budget.js';
-import { validateCommentary } from '../../src/modules/ai/commentary.js';
+import { validateCommentary } from '../../src/modules/ai/commentary-check.js';
 import phrases from '../../src/modules/ai/phrasebook.json' with { type: 'json' };
-import { fill, KINDS, phraseFor, type PhraseKind } from '../../src/modules/ai/phrasebook.js';
+import { fill, KINDS, phraseFor, type PhraseKind, sampleBall } from '../../src/modules/ai/phrasebook.js';
 import { AiClient, retryAfterMs, type LlmProvider } from '../../src/modules/ai/provider.js';
 
 const log = pino({ level: 'silent' });
@@ -68,7 +68,7 @@ describe('model failover', () => {
     const c = new AiClient(ps, { timeoutMs: 1000, maxRetries: 1, maxRpm: 1000, onRequest: () => requests++ }, log);
     return { c, requests: () => requests };
   };
-  const req = { system: 's', user: 'u', maxTokens: 10, priority: 'high' as const };
+  const req = { task: 'commentary' as const, system: 's', user: 'u', maxTokens: 10, priority: 'high' as const };
 
   it('moves to the second model when the first is out of quota, and leaves the first alone', async () => {
     const a = model('a', fail(429, 5_000_000));
@@ -106,6 +106,7 @@ describe('commentary library', () => {
   it('every line passes the same validator as live AI commentary', () => {
     for (const kind of Object.keys(KINDS) as PhraseKind[]) {
       const lines = phrases[kind];
+      const ball = sampleBall(kind);
       expect(lines.length, kind).toBeGreaterThanOrEqual(5);
       expect(lines.length % 7, `${kind}: step 7 must reach every line`).not.toBe(0);
       for (const l of lines) {

@@ -9,9 +9,9 @@
 import { z } from 'zod';
 import { AiUnavailableError, parseJsonObject, type AiClient } from './provider.js';
 
-export type ModerationCategory = 'none' | 'profanity' | 'hate' | 'harassment' | 'threat' | 'sexual' | 'self_harm' | 'spam';
+type ModerationCategory = 'none' | 'profanity' | 'hate' | 'harassment' | 'threat' | 'sexual' | 'self_harm' | 'spam';
 
-export interface ModerationResult {
+interface ModerationResult {
   allowed: boolean;
   category: ModerationCategory;
   reason: string;
@@ -69,7 +69,7 @@ const LINK = /\b(https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(com|net|org|in|io|xyz|ru|i
 
 const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i' };
 
-export function normalise(text: string): string {
+function normalise(text: string): string {
   return text
     .toLowerCase()
     .normalize('NFKD')
@@ -152,8 +152,7 @@ const aiVerdict = z.object({
   confidence: z.number().min(0).max(1).catch(0.5),
 });
 
-const SYSTEM = `[task:moderation]
-You moderate a live cricket fan chat. Classify ONE message.
+const SYSTEM = `You moderate a live cricket fan chat. Classify ONE message.
 Block (allowed=false): slurs, insults or harassment aimed at a person or group (including another fan: "you are stupid"), threats (including veiled ones: "I know where you live"), sexual content, encouragement of self-harm, spam, abuse in Hindi/Hinglish.
 Markup, code or symbols are NOT spam by themselves; spam means links, adverts or promotion.
 Allow (allowed=true): cricket banter and strong opinions about play ("worst over ever", "that yorker was a killer", "the bowlers got destroyed"), mild frustration, jokes without a target.
@@ -169,6 +168,7 @@ export class ModerationService {
     if (!this.ai.enabled) return { allowed: true, category: 'none', reason: 'passed rules', checkedBy: 'rules' };
     try {
       const raw = await this.ai.complete({
+        task: 'moderation',
         system: SYSTEM,
         user: JSON.stringify({ message: text }),
         maxTokens: 60,

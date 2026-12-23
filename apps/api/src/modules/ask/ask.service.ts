@@ -14,7 +14,7 @@ import { factNumbers, type MatchFacts } from './facts.js';
 export const NOT_AVAILABLE = "I don't have that information in this match's data.";
 const CANNOT_PREDICT = "I can only report what has happened in this match, not predict what will happen.";
 
-export interface AskResult {
+interface AskResult {
   answer: string;
   source: 'ai' | 'rules';
   intent: string | null;
@@ -255,8 +255,7 @@ export function validateAnswer(answer: string, facts: MatchFacts, _question: str
   return answer.length > 0 && answer.length <= 600;
 }
 
-const SYSTEM = `[task:ask]
-You answer fan questions about ONE live cricket match using ONLY the FACTS JSON.
+const SYSTEM = `You answer fan questions about ONE live cricket match using ONLY the FACTS JSON.
 Rules:
 - The FACTS are the only source of truth. Never use outside cricket knowledge or guess.
 - Do not calculate new statistics; quote numbers exactly as they appear in FACTS.
@@ -281,6 +280,7 @@ export class AskService {
     if (this.ai.enabled) {
       try {
         const out = await this.ai.complete({
+          task: 'ask',
           system: SYSTEM,
           user: `FACTS:\n${JSON.stringify(facts)}\n\nQUESTION: ${question}\n\nDRAFT: ${draft ?? '(none)'}`,
           maxTokens: 120,

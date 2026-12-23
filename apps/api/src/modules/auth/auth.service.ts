@@ -8,7 +8,7 @@ import { HttpError, isUniqueViolation } from '../../utils/errors.js';
 
 type UserRow = typeof users.$inferSelect;
 
-export interface TokenClaims {
+interface TokenClaims {
   sub: string;
   role: Role;
   name: string;

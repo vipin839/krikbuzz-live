@@ -24,7 +24,7 @@ describe('AI budget with the real pipeline', () => {
     for (let i = 0; i < 8; i++) await h.ctx.pipeline.bowl('demo');
     const rows = await settled(8);
     expect(rows.every((r) => r.commentary && r.commentarySource === 'template')).toBe(true);
-    expect(h.mock.calls.filter((c) => c.system.includes('commentary'))).toHaveLength(0);
+    expect(h.mock.calls.filter((c) => c.task === 'commentary')).toHaveLength(0);
 
     await h.ctx.moderation.check('what a match');
     await h.ctx.moderation.check('come on Cyclones');
@@ -38,7 +38,7 @@ describe('batching', () => {
   it('sends four balls in one request, and does not hold a lone ball past the wait', async () => {
     await h.close();
     h = await startHarness({ AI_COMMENTARY_BATCH_WAIT_MS: '600' });
-    const requests = () => h.mock.calls.filter((c) => c.system.includes('commentary')).map((c) => (JSON.parse(c.user) as unknown[]).length);
+    const requests = () => h.mock.calls.filter((c) => c.task === 'commentary').map((c) => (JSON.parse(c.user) as unknown[]).length);
     for (let i = 0; i < 4; i++) await h.ctx.pipeline.bowl('demo');
     const rows = await settled(4);
     expect(requests()).toEqual([4]);

@@ -55,7 +55,8 @@ docs/             Integration contract, design, QA reports, deployment, decision
 ```
 
 ## Run locally
-Requirements: Node 22.9+, pnpm 10, PostgreSQL 14+ (or Docker), optionally Redis.
+Requirements: Node 22.9+, pnpm 10, Docker for PostgreSQL and Redis. With your own PostgreSQL 14+ instead: run
+`createdb krikbuzz && createdb krikbuzz_test` and set `DATABASE_URL` in `.env` (and `TEST_DATABASE_URL` for the tests).
 ```bash
 pnpm install
 ```

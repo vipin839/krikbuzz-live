@@ -39,7 +39,7 @@ export function clientIp(req: IncomingMessage, trustProxyHops: number): string {
   return stripPort(chain[chain.length - trustProxyHops] ?? chain[0] ?? direct);
 }
 
-export interface HubOptions {
+interface HubOptions {
   trustProxyHops: number;
   heartbeatMs: number;
   maxReplay: number;

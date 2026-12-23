@@ -1,7 +1,7 @@
 import { useId, type KeyboardEvent } from 'react';
 import { cn } from '../../lib/cn';
 
-export interface Segment<T extends string> {
+interface Segment<T extends string> {
   value: T;
   label: string;
   hint?: string;

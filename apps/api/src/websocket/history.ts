@@ -15,7 +15,7 @@ import { toBallDto } from '../modules/matches/ball-dto.js';
 export const BLOCK = 100;
 const KEEP_MS = 60_000;
 
-export interface StoredBall {
+interface StoredBall {
   seq: number;
   data: Buffer;
 }

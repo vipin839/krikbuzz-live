@@ -434,7 +434,7 @@ speech service; our server never receives it.
 | 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-azure.md) |
 | 50 clients, local | p95 15 ms, max 16 ms |
 | 2 instances + Redis, 50 clients on the follower | p95 12 ms; leader failover without a seq gap |
-| Automated tests | API 283 (unit, integration, WebSocket, races, regressions), web 24, shared 6; CI on every push |
+| Automated tests | API 305 (unit, integration, WebSocket, races, regressions), web 26, shared 6; CI on every push |
 | Lighthouse | mobile 95 / desktop 100; CLS 0.03 / 0.02; accessibility 100 |
 | Responsive / accessibility | 25 viewports × 8 routes × logged in/out: 400/400; axe 0 violations |
 Live latency includes cross-region distance and clock skew between the test machine and the server.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Ball } from '@krikbuzz/shared';
 import { MemoryRateLimiter } from '../../src/middleware/rate-limit.js';
-import { templateCommentary, validateCommentary } from '../../src/modules/ai/commentary.js';
+import { validateCommentary } from '../../src/modules/ai/commentary-check.js';
+import { phraseFor } from '../../src/modules/ai/phrasebook.js';
 import { moderateByRules } from '../../src/modules/ai/moderation.js';
 import { parseJsonObject } from '../../src/modules/ai/provider.js';
 import { NOT_AVAILABLE, routeIntent, validateAnswer } from '../../src/modules/ask/ask.service.js';
@@ -150,6 +151,15 @@ describe('commentary guardrails', () => {
     'Mehta concedes a bye off Sheikh.',
     'Sheikh beats Mehta for a dot ball.',
     'Mehta pushes Sheikh away for a single.',
+    'Sheikh concedes a single to Mehta to get things moving.',
+    'Mehta gets underway with a single off Sheikh.',
+    'Sheikh forces Mehta to play and miss.',
+    'Sheikh delivers and Mehta safely turns it away for a single.',
+    'Mehta takes a quick single off Sheikh.',
+    'Sheikh traps Mehta, no runs scored off the bat.',
+    'Sheikh bowls to Mehta, picking up one run off the bat.',
+    'Sheikh and Mehta manage no runs off this delivery.',
+    'Sheikh takes a single off Mehta.',
   ])('rejects what one ball cannot tell: %s', (line) => {
     const any = { ...ball, batterRuns: 1, runs: 1 };
     expect(validateCommentary(line, any)).toBeNull();
@@ -160,19 +170,42 @@ describe('commentary guardrails', () => {
     'Mehta rotates the strike with one run facing Sheikh.',
     'SIX! Mehta sends Sheikh all the way over the fence.',
     'Bowled him! Sheikh sends Mehta back to the pavilion.',
-    'Sheikh hits the mark, no run for Mehta.',
-    'Sheikh takes the wicket, Mehta has to go.',
+    'Sheikh concedes one run to Mehta.',
   ])('keeps honest lines: %s', (line) => {
     expect(validateCommentary(line, { ...ball, batterRuns: 1, runs: 1 })).toBe(line);
+  });
+  const out = (kind: 'bowled' | 'caught' | 'lbw' | 'run_out', fielder: string | null = null): Ball => ({ ...ball, batterRuns: 0, runs: 0, wicket: { kind, playerOut: 'Aarav Mehta', fielder } });
+  const extra = (extraType: 'wide' | 'no_ball'): Ball => ({ ...ball, batterRuns: 0, extras: 1, runs: 1, extraType, isLegal: false });
+  it.each([
+    ['a batter on 17 is not out for nothing', 'Caught by Pareek off Sheikh, Mehta departs without scoring.', out('caught', 'Om Pareek')],
+    ['nor on 40', 'Sheikh traps Mehta lbw for no score.', out('lbw')],
+    ['a run out is not the bowler\'s', 'Run out by Pareek, Sheikh claims the wicket of Mehta.', out('run_out', 'Om Pareek')],
+    ['a wide is not the batter\'s run', 'A wide delivery from Sheikh gifts Mehta a run.', extra('wide')],
+    ['nor the batter\'s fault', 'Sheikh strays, wide called against Mehta.', extra('wide')],
+    ['nor is a no-ball', 'Sheikh bowls a no ball and Mehta earns one extra run.', extra('no_ball')],
+  ])('rejects a wrong claim: %s', (_why, line, b) => {
+    expect(validateCommentary(line, b)).toBeNull();
+  });
+  it.each([
+    ['Bowled him! Sheikh beats Mehta completely to claim the wicket.', out('bowled')],
+    ['Mehta is out lbw to Sheikh, his innings comes to an end.', out('lbw')],
+    ['LBW! Sheikh traps Mehta in front of the stumps.', out('lbw')],
+    ['Pareek catches Mehta, and Sheikh picks up the wicket.', out('caught', 'Om Pareek')],
+    ['Sheikh takes the wicket, Mehta has to go.', out('bowled')],
+    ['Mehta is run out by Pareek.', out('run_out', 'Om Pareek')],
+    ['Sheikh strays, wide called.', extra('wide')],
+    ['Sheikh oversteps, one extra for the no ball.', extra('no_ball')],
+  ])('keeps an honest line: %s', (line, b) => {
+    expect(validateCommentary(line, b)).toBe(line);
   });
   it('template lines are always valid against their own ball', () => {
     for (const k of [0, 1, 2, 3, 4, 6]) {
       const b = { ...ball, batterRuns: k, runs: k };
-      expect(validateCommentary(templateCommentary(b), b)).not.toBeNull();
+      expect(validateCommentary(phraseFor(b), b)).not.toBeNull();
     }
     const w = { ...ball, batterRuns: 0, runs: 0, wicket: { kind: 'caught' as const, playerOut: 'Aarav Mehta', fielder: 'Om Pareek' } };
-    expect(templateCommentary(w)).toMatch(/Pareek/);
-    expect(validateCommentary(templateCommentary(w), w)).not.toBeNull();
+    expect(phraseFor(w)).toMatch(/Pareek/);
+    expect(validateCommentary(phraseFor(w), w)).not.toBeNull();
   });
 });
 

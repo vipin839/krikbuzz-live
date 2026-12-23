@@ -5,7 +5,7 @@ import { Spinner } from './Spinner';
 type Variant = 'primary' | 'secondary' | 'ghost';
 type Size = 'sm' | 'md';
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
   loading?: boolean;

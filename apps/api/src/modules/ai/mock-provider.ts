@@ -14,8 +14,7 @@ export class MockProvider implements LlmProvider {
   async complete(req: CompletionRequest): Promise<string> {
     this.calls.push(req);
     if (req.user.includes('MOCK_FAIL')) throw new Error('mock provider failure');
-    const task = /\[task:(\w+)\]/.exec(req.system)?.[1];
-    switch (task) {
+    switch (req.task) {
       case 'moderation':
         return req.user.includes('MOCK_TOXIC')
           ? '{"allowed": false, "category": "harassment", "confidence": 0.95}'
@@ -31,8 +30,6 @@ export class MockProvider implements LlmProvider {
       }
       case 'summary':
         return '{"summary": "not valid", "highlights": ["only one"]}';
-      default:
-        return 'ok';
     }
   }
 }

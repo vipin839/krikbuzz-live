@@ -11,7 +11,7 @@ import { seededRng } from '../src/simulator/engine.js';
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/krikbuzz_test';
 
 /** Drop and recreate the schema so every test file starts from an empty, freshly migrated database. */
-export async function resetDatabase(): Promise<void> {
+async function resetDatabase(): Promise<void> {
   const c = new pg.Client({ connectionString: TEST_DB });
   await c.connect();
   await c.query('drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;');

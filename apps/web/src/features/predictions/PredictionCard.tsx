@@ -57,7 +57,7 @@ export function PredictionCard({ matchId }: { matchId: string }) {
   });
   useEffect(() => {
     submit.reset();
-  }, [windowKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [windowKey]); // a new over to predict clears the last answer
 
   const ballsLeft = latest && openOver && openOver.innings === latest.innings && openOver.over === latest.over + 1 ? 6 - latest.ballInOver : null;
   const secondsLeft = ballsLeft !== null && match.data ? Math.round((ballsLeft * match.data.ballIntervalMs) / 1000) : null;

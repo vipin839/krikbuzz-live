@@ -57,8 +57,11 @@ async function started() {
 }
 
 describe('LiveMatch store', () => {
-  it('a match that does not exist: says so, asks once and never opens a socket', async () => {
-    const ask = vi.fn(async () => new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Match "nope" not found' } }), { status: 404 }));
+  it.each([
+    [404, 'NOT_FOUND'],
+    [400, 'BAD_REQUEST'], // "foo.bar" cannot be a match id
+  ])('a match that does not exist (%i): says so, asks once and never opens a socket', async (status, code) => {
+    const ask = vi.fn(async () => new Response(JSON.stringify({ error: { code, message: 'no such match' } }), { status }));
     vi.stubGlobal('fetch', ask);
     vi.useFakeTimers();
     const m = new LiveMatch('nope');
@@ -72,10 +75,13 @@ describe('LiveMatch store', () => {
     vi.useRealTimers();
   });
 
-  it('a server error is not "not found": it keeps trying and recovers', async () => {
+  it.each([
+    ['503', 503, '{}'],
+    ['a 404 page from the host while the app restarts', 404, '<h1>404 Web Site not found</h1>'],
+  ])('%s is not "no such match": it keeps trying and recovers', async (_name, status, page) => {
     const good = globalThis.fetch;
     let failures = 2;
-    vi.stubGlobal('fetch', vi.fn((...a: Parameters<typeof fetch>) => (failures-- > 0 ? Promise.resolve(new Response('{}', { status: 503 })) : good(...a))));
+    vi.stubGlobal('fetch', vi.fn((...a: Parameters<typeof fetch>) => (failures-- > 0 ? Promise.resolve(new Response(page, { status })) : good(...a))));
     vi.useFakeTimers();
     const m = new LiveMatch('demo');
     const release = m.acquire();

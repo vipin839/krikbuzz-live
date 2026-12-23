@@ -79,7 +79,7 @@ export function useSummaries(id: string) {
   });
 }
 
-export interface AiStatus {
+interface AiStatus {
   provider: string;
   state: 'disabled' | 'ok' | 'degraded' | 'unavailable';
 }

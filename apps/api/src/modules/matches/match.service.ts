@@ -14,7 +14,7 @@ type MatchRow = typeof matches.$inferSelect;
 export const BALLS_PAGE = 500;
 
 /** The one over fans are invited to predict right now (the UI shows this one). */
-export function predictionWindow(st: StoredSimState | null): PredictionWindow | null {
+function predictionWindow(st: StoredSimState | null): PredictionWindow | null {
   if (!st) return null;
   const e = st.engine;
   if (e.phase === 'match_complete') return null;
@@ -39,7 +39,7 @@ export function isOverOpen(st: StoredSimState | null, inningsNumber: number, ove
   return over === e.overNumber && e.deliveryInOver === 0;
 }
 
-export function creaseOf(st: StoredSimState | null): LiveCrease | null {
+function creaseOf(st: StoredSimState | null): LiveCrease | null {
   if (!st || st.engine.phase !== 'in_play') return null;
   const { bat, bowl } = teamsFor(st.engine);
   const e = st.engine;
