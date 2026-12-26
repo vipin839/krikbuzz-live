@@ -146,7 +146,7 @@ const BallRow = memo(function BallRow({ ball, fresh }: { ball: Ball; fresh: bool
         <p className="text-2xs text-muted">
           {ball.bowler} to {ball.batter}
         </p>
-        {ball.commentaryStatus === 'pending' || !ball.commentary ? (
+        {!ball.commentary ? (
           <p className="mt-1 flex items-center gap-2 text-sm text-muted">
             <Skeleton className="h-3 w-40 max-w-full" />
             <span className="sr-only">Commentary on its way</span>

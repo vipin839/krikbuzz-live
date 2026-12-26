@@ -38,7 +38,7 @@ export function sampleBall(kind: PhraseKind): Ball {
 
 const surname = (full: string) => full.split(' ').slice(-1)[0] ?? full;
 
-export function fill(line: string, b: Ball): string {
+export function fill(line: string, b: Pick<Ball, 'batter' | 'bowler' | 'wicket'>): string {
   return line
     .replaceAll('{bat}', surname(b.wicket?.playerOut ?? b.batter))
     .replaceAll('{bowl}', surname(b.bowler))
@@ -47,7 +47,10 @@ export function fill(line: string, b: Ball): string {
 
 const RUNS: Record<number, PhraseKind> = { 0: 'dot', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 6: 'six' };
 
-export function phraseFor(b: Ball): string {
+/** What a library line needs to know about its ball. */
+type BallFacts = Pick<Ball, 'seq' | 'batter' | 'bowler' | 'batterRuns' | 'extras' | 'extraType' | 'wicket'>;
+
+export function phraseFor(b: BallFacts): string {
   const pick = (kind: PhraseKind) => {
     const lines = (phrases as Record<PhraseKind, string[]>)[kind];
     // Stepping by 7 keeps neighbouring balls on different lines (no list length is a multiple of 7: tested).

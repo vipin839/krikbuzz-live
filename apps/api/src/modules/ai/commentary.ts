@@ -1,16 +1,15 @@
 /**
- * One line of commentary per ball, generated AFTER the ball has been committed and broadcast.
- * Nothing here is on the live path: the ball reaches fans first, the line follows as a
- * `commentary` message.
+ * One line of commentary per ball. Every ball is stored and sent with a line from a library that AI wrote in
+ * advance (phrasebook.ts), filled in with that ball's names and shown as "Auto", never as live AI.
  *
- * The free quota cannot pay for a request per ball (about 34,000 balls a day), so:
- *  - live lines: a few balls travel in ONE request, as often as the game's share of the daily quota
- *    allows (budget.ts) and only while someone is watching;
- *  - every other ball gets a line at once from a library of lines written by AI in advance
- *    (phrasebook.ts), filled in with that ball's names and shown as "Auto", never as live AI.
+ * This service adds the live AI lines AFTER the ball has reached the fans, as a `commentary` message that
+ * replaces the library line. Nothing here is on the live path.
  *
- * Each line may only say what its own ball records (commentary-check.ts). Rejected, failed or stale balls get
- * their library line instead.
+ * The free quota cannot pay for a request per ball (about 34,000 balls a day), so a few balls travel in ONE
+ * request, as often as the game's share of the daily quota allows (budget.ts) and only while someone is watching.
+ *
+ * Each line may only say what its own ball records (commentary-check.ts). Rejected, failed or stale balls keep
+ * their library line.
  */
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Ball, CommentarySource } from '@krikbuzz/shared';
@@ -58,7 +57,7 @@ interface Job {
   queuedAt: number;
 }
 
-/** Four balls are ten seconds of play: more would save quota but leave the first ball without a line for too long. */
+/** Four balls are ten seconds of play: more would save quota but bring the AI line too late. */
 const BATCH_TARGET = 4;
 const BATCH_MAX = 8;
 const STALE_MS = 15_000;
