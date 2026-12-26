@@ -11,6 +11,7 @@ import { bucketForRuns, formatOvers } from '@krikbuzz/shared';
 import type { Db, Tx } from '../database/client.js';
 import { balls, innings, matchCycles, matches, overs, predictions } from '../database/schema.js';
 import { writeOutbox } from '../events/outbox.js';
+import { phraseFor } from '../modules/ai/phrasebook.js';
 import { toBallDto } from '../modules/matches/ball-dto.js';
 import { notFound } from '../utils/errors.js';
 import { bowl, newCycleState, startSecondInnings, teamsFor, type ForcedOutcome, type Rng, type SimState } from './engine.js';
@@ -119,6 +120,9 @@ export class SimulatorService {
       const [row] = await tx
         .insert(balls)
         .values({
+          // Every ball leaves with a line. A live AI line, when there is one, replaces it a few seconds later.
+          commentary: phraseFor({ ...d, seq, extras: d.extraRuns }),
+          commentarySource: 'template',
           matchId,
           seq,
           cycleId: st.cycleId,

@@ -70,7 +70,7 @@ so a contract change breaks the build instead of silently breaking the UI.
 | `replay_truncated` | gap > 50,000 balls, or the oldest missed balls are no longer stored | `{ requestedSince, resumedFrom }` → reload snapshot via REST |
 | `ball` | every delivery (replayed or live) | `Ball` fields + `type` |
 | `replay_complete` | after replay (when `since` given) | `{ lastSeq, replayed }` |
-| `commentary` | commentary line ready | `{ seq, commentary, commentarySource: "ai"\|"template" }` |
+| `commentary` | the final line of a ball: replaces the library line the ball arrived with | `{ seq, commentary, commentarySource: "ai"\|"template" }` |
 | `chat` | new chat message | `{ message: ChatMessage }` |
 | `predictions_scored` | an over finished | `{ result: OverResult, scoredCount }` |
 | `leaderboard_updated` | points changed | `{ matchId }` → refetch leaderboard |

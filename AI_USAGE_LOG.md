@@ -116,3 +116,10 @@ by hand, and what was changed or rejected. Entries are added as work happens.
   ball cannot tell ("off the mark" for a batter on 29, the bowler "facing" the batter). The checker now rejects claims about
   earlier balls, how the ball was played and swapped roles (17 % of that day's lines), and the instructions forbid them.
 - **Run for the first time as written:** the README's production and Docker commands. Both had failed; fixed and run in a clean copy.
+
+### 26 Dec 2026 — Text missing on a fast match
+- **Reported by me, reproduced by AI on the live link:** a ball waiting for its AI line showed an empty bar for up to 8.4 seconds.
+  Now every ball is stored and sent with a library line, and the AI line replaces it.
+- **Found while checking the fix in a browser:** at the start of a game the "At the crease" panel still said "Between innings"
+  after the first ball. The first correction missed new games (the server prepares their empty scorecard early); a run over
+  three matches showed it, and the second correction passed.

@@ -219,7 +219,7 @@ sequenceDiagram
   B->>H: ball
   H->>F: {"type":"ball","seq":…} (serialised once, sent to all)
   T-->>AI: enqueue ball (after commit)
-  AI->>DB: UPDATE commentary + outbox (library line at once, live AI line within about 12 s)
+  AI->>DB: UPDATE commentary + outbox (a live AI line replaces the library line within about 12 s)
   Note over F: commentary arrives as its own "commentary" message
 ```
 
@@ -350,7 +350,8 @@ The free quota is 500 requests a day for each of the two models; about 144 games
 - In a game, two requests are kept for the innings summaries; the rest is spread evenly from first ball to last.
 
 ### Commentary — one line per ball, never blocking
-- Generated after commit; the ball reaches fans first and is marked `commentaryStatus: pending`.
+- Every ball is stored and sent with a library line, so it is never shown without text. AI lines are generated after
+  commit and replace it; until then the ball is marked `commentaryStatus: pending`.
 - **Live lines:** four balls (at most 8 s of waiting) share one request and get one line each, as often as the budget
   allows and only while someone is watching. Before batching waited, requests carried one or two balls and the
   daily quota was gone in 28 minutes.

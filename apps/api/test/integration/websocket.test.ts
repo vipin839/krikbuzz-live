@@ -62,7 +62,7 @@ describe('M3 websocket', () => {
     expect(ball).toHaveProperty('timestamp');
   });
 
-  it('commentary follows each ball as a separate message', async () => {
+  it('every ball arrives with a line; the AI line follows as a separate message', async () => {
     const fan = connect('matchId=demo');
     await fan.opened;
     await waitFor(() => fan.messages.some((m) => m.type === 'hello'));
@@ -70,9 +70,11 @@ describe('M3 websocket', () => {
     // Late lines of the previous test's balls may arrive first: wait for this ball's own line.
     const own = () => fan.messages.find((m) => m.type === 'commentary' && m.seq === fan.seqs()[0]);
     await waitFor(() => own() !== undefined);
-    const ball = fan.messages.find((m) => m.type === 'ball') as { seq: number; commentaryStatus: string };
+    const ball = fan.messages.find((m) => m.type === 'ball') as { seq: number; commentary: string; commentaryStatus: string; commentarySource: string };
     const c = own() as { seq: number; commentary: string; commentarySource: string };
     expect(ball.commentaryStatus).toBe('pending'); // the ball did not wait for the LLM
+    expect(ball.commentary.length).toBeGreaterThan(5); // and is never shown without text
+    expect(ball.commentarySource).toBe('template');
     expect(c.seq).toBe(ball.seq);
     expect(c.commentary.length).toBeGreaterThan(5);
     expect(c.commentarySource).toBe('ai');

@@ -237,7 +237,7 @@ function FullScore({ d, now }: { d: Derived; now: number }) {
             </p>
           </div>
           {result && <p className="text-sm font-medium text-accent-strong">{result}. Next game starts with the next ball.</p>}
-          {!result && m?.lastResult && d.innings === 1 && score.legalBalls < 12 && <p className="text-2xs text-muted">Last game: {m.lastResult}</p>}
+          {!result && m?.lastResult && d.innings === 1 && score.legalBalls < 12 && <p className="text-sm text-ink-2">Last game: <span className="font-medium text-ink">{m.lastResult}</span></p>}
         </div>
 
         <Crease d={d} />
@@ -258,6 +258,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 function Crease({ d }: { d: Derived }) {
   const { current, latest, thisOver } = d;
   const atCrease = current?.batting.filter((b) => b.atCrease) ?? [];
+  // The first ball of an innings arrives before the scorecard has any players: until then the ball's own names are shown.
+  const firstBall = latest && !current?.batting.length && !chaseState(d).inningsDone ? latest : undefined;
   // Between overs no one is "bowling": keep the row (no layout jump) and show who bowled the last over.
   const bowlingNow = current?.bowling.find((b) => b.current);
   const bowler = bowlingNow ?? (latest && current ? current.bowling.find((b) => b.name === latest.bowler) : undefined);
@@ -287,6 +289,16 @@ function Crease({ d }: { d: Derived }) {
               </li>
             ))}
         </ul>
+      ) : firstBall ? (
+        <ul className="mt-2 space-y-1.5 text-sm text-ink">
+          {[firstBall.batter, firstBall.nonStriker]
+            .filter((name) => name !== firstBall.wicket?.playerOut)
+            .map((name) => (
+              <li key={name} className="truncate">
+                {name}
+              </li>
+            ))}
+        </ul>
       ) : (
         <p className="mt-2 text-sm text-muted">{latest ? 'Between innings — play resumes with the next ball.' : 'Waiting for the first ball.'}</p>
       )}
@@ -304,6 +316,11 @@ function Crease({ d }: { d: Derived }) {
               <VisuallyHidden>{`${bowler.overs} overs, ${bowler.runs} runs, ${bowler.wickets} wickets`}</VisuallyHidden>
             </span>
           </>
+        ) : firstBall ? (
+          <span className="min-w-0 truncate text-ink">
+            <span className="text-muted">Bowling </span>
+            {firstBall.bowler}
+          </span>
         ) : (
           <span className="text-muted">Bowler appears with the first ball</span>
         )}
