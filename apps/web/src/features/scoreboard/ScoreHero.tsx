@@ -78,7 +78,7 @@ function useScoreData(matchId: string) {
   const innings = latest?.innings ?? saved?.innings ?? m?.innings ?? 1;
   const cycle = latest?.cycle ?? (saved ? card.data?.cycle : m?.cycle) ?? 0;
   const cardInnings = card.data?.cycle === cycle ? card.data.innings : [];
-  const interval = m?.ballIntervalMs ?? 2500;
+  const interval = m?.ballIntervalMs ?? 2900;
   const stale = live.lastEventAt !== null && now - live.lastEventAt > interval * 4;
   const d: Derived | null = score
     ? {

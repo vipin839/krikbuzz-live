@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { ArrowDown, MessagesSquare, RefreshCw, Send } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { ChatMessage } from '@krikbuzz/shared';
 import { Alert } from '../../components/ui/Alert';
@@ -8,11 +8,12 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton';
-import { useChatHistory } from '../../hooks/queries';
+import { useChatHistory, useMatch } from '../../hooks/queries';
 import { api, ApiError, errorMessage } from '../../lib/api';
 import { messageTime } from '../../lib/cricket';
 import { cn } from '../../lib/cn';
 import { useAuth } from '../../stores/auth';
+import { teamCode } from '../scoreboard/ScoreHero';
 
 const MAX = 280;
 
@@ -23,6 +24,7 @@ export function ChatPanel({ matchId, className }: { matchId: string; className?:
   const location = useLocation();
   const history = useChatHistory(matchId);
   const messages = history.data ?? [];
+  const matchName = useMatch(matchId).data?.name;
   const listRef = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
@@ -87,8 +89,16 @@ export function ChatPanel({ matchId, className }: { matchId: string; className?:
             className="h-full max-h-[min(60dvh,32rem)] min-h-48 overflow-y-auto overscroll-contain p-4 focus-visible:-outline-offset-2"
           >
             <ol className="space-y-3">
-              {messages.map((m) => (
-                <Message key={m.id} m={m} mine={m.user.id === user?.id} />
+              {messages.map((m, i) => (
+                <Fragment key={m.id}>
+                  {m.moment && m.moment.cycle !== messages[i - 1]?.moment?.cycle && (
+                    <li className="border-b border-line pb-1 text-center text-2xs font-semibold text-ink-2">
+                      Game {m.moment.cycle}
+                      {matchName && ` · ${matchName}`}
+                    </li>
+                  )}
+                  <Message m={m} mine={m.user.id === user?.id} />
+                </Fragment>
               ))}
             </ol>
           </div>
@@ -124,13 +134,18 @@ export function ChatPanel({ matchId, className }: { matchId: string; className?:
 function Message({ m, mine }: { m: ChatMessage; mine: boolean }) {
   return (
     <li className={cn('flex min-w-0 flex-col', mine ? 'items-end' : 'items-start')}>
-      <p className="mb-0.5 flex max-w-full items-baseline gap-2 px-1 text-2xs text-muted">
+      <p className={cn('mb-0.5 flex max-w-full flex-wrap items-baseline gap-x-2 px-1 text-2xs text-muted', mine && 'justify-end')}>
         <span className="min-w-0 truncate font-medium text-ink-2" title={m.user.name}>
           {mine ? 'You' : m.user.name}
         </span>
         <time dateTime={m.createdAt} className="shrink-0 whitespace-nowrap">
           {messageTime(m.createdAt)}
         </time>
+        {m.moment && (
+          <span className="tnum shrink-0 whitespace-nowrap" title={`${m.moment.battingTeam} batting, innings ${m.moment.innings}`}>
+            {teamCode(m.moment.battingTeam)} {m.moment.runs}/{m.moment.wickets} · {m.moment.overs} ov
+          </span>
+        )}
       </p>
       <p className={cn('max-w-[85%] rounded-md px-3 py-2 text-[0.9375rem] [overflow-wrap:anywhere] whitespace-pre-wrap', mine ? 'rounded-br-sm bg-ink text-white' : 'rounded-bl-sm bg-subtle text-ink')}>{m.text}</p>
     </li>

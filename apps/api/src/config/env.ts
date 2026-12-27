@@ -43,7 +43,7 @@ const schema = z.object({
   RUN_MIGRATIONS: bool.default(true),
 
   SIMULATOR_ENABLED: bool.default(true),
-  BALL_INTERVAL_MS: z.coerce.number().int().min(50).max(3000).default(2500),
+  BALL_INTERVAL_MS: z.coerce.number().int().min(50).max(3000).default(2900),
   MATCH_OVERS: z.coerce.number().int().min(1).max(50).default(20),
   /** Delete balls of games that finished more than this many hours ago (bounds replay size). 0 = keep all. */
   BALL_RETENTION_HOURS: z.coerce.number().min(0).default(0),

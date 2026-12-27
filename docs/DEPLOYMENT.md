@@ -29,7 +29,7 @@ Everything below happens in your accounts; the repository already contains `Dock
    PgBouncer in transaction mode, which supports none of them. Remove `&channel_binding=require` from both
    strings; `sslmode=require` is enough.
    - Before relying on it until 31 Jan, check the provider's current free-tier limits. The simulator writes every
-     2.5 s, so the database never idles. A plan that counts compute hours can run out; `BALL_RETENTION_HOURS=24`
+     2.9 s, so the database never idles. A plan that counts compute hours can run out; `BALL_RETENTION_HOURS=24`
      keeps storage small.
 3. Tables are created automatically on first start (migrations run at boot).
 
@@ -59,7 +59,7 @@ Everything below happens in your accounts; the repository already contains `Dock
 ## 4. Connect them
 1. Render → your service → Environment → `CORS_ORIGINS` =
    `https://<project>.vercel.app,https://*.vercel.app` → Save (Render redeploys).
-2. Open the Vercel URL in an incognito window: the score should tick every 2.5 s and the header should say **Live**.
+2. Open the Vercel URL in an incognito window: the score should tick every 3 s and the header should say **Live**.
 
 ## 5. Keep it awake until 31 Jan (required on Render's free plan)
 Render's free web services sleep after 15 minutes without inbound traffic, which would pause the match.

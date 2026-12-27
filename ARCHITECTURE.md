@@ -1,6 +1,6 @@
 # Architecture — Krikbuzz Live
 
-A real-time cricket match centre. One simulated match (`demo`) bowls a ball every 2.5 s forever; fans follow it
+A real-time cricket match centre. One simulated match (`demo`) bowls a ball every 3 s (2.9 exactly) forever; fans follow it
 live over WebSockets, predict overs, chat and ask questions answered from stored data.
 
 **Core rule: correct first, delivered fast second, enhanced by AI third.** A ball is committed (with its `seq`)
@@ -167,7 +167,8 @@ erDiagram
   chat_messages { uuid id PK
     uuid user_id FK
     text text
-    varchar moderation "rules | ai" }
+    varchar moderation "rules | ai"
+    jsonb moment "game, over and score when sent" }
   innings_summaries { serial id PK
     int innings_id FK "UK"
     text summary
@@ -203,7 +204,7 @@ innings and summaries are kept, so the leaderboard spans every game.
 
 ```mermaid
 sequenceDiagram
-  participant T as Runner (leader, every 2.5 s)
+  participant T as Runner (leader, every 2.9 s)
   participant DB as Postgres
   participant R as Relay
   participant B as Bus
@@ -277,7 +278,7 @@ who arrives during a read uses the next one, so nothing published in between is 
 event-loop round, so live balls go out in between. Measured on one CPU core with 35,000 stored balls and 50 fans joining
 with `since=0`: a fan already watching waited at most 13 ms for a ball (1,428 ms before) and all 50 had the whole history
 after 2.4 s (30 s before). What remains is the size: a full day is about 20 MB per fan, so 50 fans on one machine are
-limited by that machine and its network. `node scripts/ws-loadtest.mjs --since -5000` (the last 3.5 hours) passes from
+limited by that machine and its network. `node scripts/ws-loadtest.mjs --since -5000` (the last 4 hours) passes from
 one machine with 604 ms as the slowest ball; `--since 0` does not.
 
 **Protection:** heartbeat ping every 25 s, dead sockets terminated; a live socket whose send buffer passes 2 MB is
@@ -343,7 +344,7 @@ tests, or none. Every call goes through: a **request budget** (token bucket, `AI
 the next takes over (`AI_FALLBACK_MODEL`): free quotas are counted per model. Status is exposed so the UI can say "AI offline" instead of pretending.
 
 ### Daily budget (`modules/ai/budget.ts`)
-The free quota is 500 requests a day for each of the two models; about 144 games are played in a day. Every game gets an equal share:
+The free quota is 500 requests a day for each of the two models; about 124 games are played in a day. Every game gets an equal share:
 `(quota − reserve for chat and Ask − used by other games) / games left today`.
 - Counts are stored in `ai_usage`, so a restart forgets nothing. The share is recomputed for every request, so what an
   unwatched game leaves unused (all of it) is divided among the games that follow.
@@ -432,25 +433,28 @@ speech service; our server never receives it.
 ## 13. Measured results
 | Test | Result |
 |---|---|
-| 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates — [report](docs/reports/ws-loadtest-azure.md) |
+| 50 WebSocket clients, **live link** (Azure UAE North, clients on GitHub's servers) | every ball to every client; p50 153 ms, p95 211 ms, max 236 ms; 10 reconnects replayed in order, no gaps or duplicates (22 Dec) — [report](docs/reports/ws-loadtest-azure.md). Later runs on 23 and 26 Dec all passed, slowest ball 689 ms — [slowest run](https://github.com/vipin839/krikbuzz-live/actions/runs/52002659924) |
+| 19,000 clients on one server, separate test machine | 1,007,000 deliveries, none lost; p95 202 ms, max 292 ms — [report](docs/reports/million-fan-test.md) |
 | 50 clients, local | p95 15 ms, max 16 ms |
 | 2 instances + Redis, 50 clients on the follower | p95 12 ms; leader failover without a seq gap |
-| Automated tests | API 305 (unit, integration, WebSocket, races, regressions), web 26, shared 6; CI on every push |
+| Automated tests | API 305 (unit, integration, WebSocket, races, regressions), web 29, shared 6; CI on every push |
 | Lighthouse | mobile 95 / desktop 100; CLS 0.03 / 0.02; accessibility 100 |
 | Responsive / accessibility | 25 viewports × 8 routes × logged in/out: 400/400; axe 0 violations |
 Live latency includes cross-region distance and clock skew between the test machine and the server.
 
 ## 14. What breaks first at 100,000 fans
-Measured: 50 clients. Everything below is reasoning from the design, not a test at that scale.
+Measured on 27 Dec, on a separate test machine: one server, **19,000 fans at once, 1,007,000 deliveries, none lost, slowest
+292 ms**, and 2,448 scorecard answers a second ([report](docs/reports/million-fan-test.md), which also calculates one million
+fans). 100,000 fans at once is reasoning from those numbers, not a test.
 
-Per ball (every 2.5 s) the server sends one ~0.6 KB message to every fan: 100,000 sends per ball ≈ 40,000
-messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what fails first:
+Per ball (every 2.9 s) the server sends one 0.57 KB message to every fan: 100,000 sends per ball ≈ 34,500
+messages/s ≈ **160 Mbit/s of egress**. In order of what fails first:
 
 1. **Per-ball REST refetches from the browser.** The client refreshes the scorecard after each ball (for the batters'
-   and bowler's figures). At 100k fans that is ~40,000 requests/s to the API and database — this breaks long before
-   the WebSockets do. Fix: put the crease figures on the ball message (it already carries the score), and serve the
-   scorecard as a per-`seq` snapshot from memory/CDN.
-2. **One Node process.** 100k sockets ≈ 1–2 GB of memory and one CPU core serialising/sending 40k messages/s, plus the
+   and bowler's figures). At 100k fans that is ~34,500 requests/s, about 14 times what one server answered in the test. This
+   breaks long before the WebSockets do. Fix: put the crease figures on the ball message (it already carries the score),
+   and serve the scorecard as a per-`seq` snapshot from a CDN.
+2. **One Node process.** 100k sockets ≈ 1–2 GB of memory and one CPU core serialising/sending 34k messages/s, plus the
    file-descriptor limit. Fix: many hub instances behind a load balancer (no sticky sessions needed — any instance
    can replay from Postgres); the code already supports this with Redis (G1).
 3. **Reconnect storm after a deploy or network blip.** 100k clients replaying from Postgres at once. Mitigated by
@@ -458,7 +462,7 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
    replays never touch the database.
 4. **Database connections.** Each instance has a small pool; a pooler (PgBouncer) absorbs many app instances; the hot queries
    are indexed. The free compute tier would not survive this load.
-5. **Network egress and cost** (190 Mbit/s sustained). Fix: regional edge fan-out or a managed pub/sub/WebSocket
+5. **Network egress and cost** (160 Mbit/s sustained). Fix: regional edge fan-out or a managed pub/sub/WebSocket
    service; compress messages (permessage-deflate) or send deltas.
 6. **Redis pub/sub** is not the bottleneck: one message per ball per instance.
 7. **Chat** at 100k fans needs sharded rooms or sampling — a 100k-person room is unreadable anyway.
@@ -472,7 +476,7 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 | Postgres as the source of truth for replay | durable, ordered by `seq`, one recovery path for every failure | replay reads hit the database (see §14.3) |
 | Transactional outbox + single relay | an event can never describe a rolled-back change, and is never lost on a crash | small extra write per event; ordering depends on one relay |
 | Pure engine + saved state | every cricket rule unit-tested; restarts resume exactly | state stored as JSON next to the rows |
-| Row locks for sequencing and prediction locking | simple, provably race-free at this scale | the match row is a serialisation point (fine at one ball per 2.5 s) |
+| Row locks for sequencing and prediction locking | simple, provably race-free at this scale | the match row is a serialisation point (fine at one ball per 3 s) |
 | Score snapshot on every ball | clients never compute the score; replay of any ball is self-contained | a few extra columns per ball |
 | AI after commit, batched, validated | AI can never delay or corrupt the live feed, and the app keeps working with no AI at all | a live AI line arrives up to about 12 s after the ball; most balls carry library lines on a free quota (§16) |
 | Deterministic Ask router + validator | no invented numbers even when the model is wrong or offline | only supported question types get rich answers |
@@ -482,8 +486,8 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
 | Light theme only, one bundle | brief asked for a calm light design; time | no dark mode; ~140 KB gzipped JS |
 
 ## 16. Known limitations
-- 100,000-fan capacity is a design (§14), not a measurement.
-- **Live AI commentary covers a minority of balls.** A free quota cannot pay for 34,000 balls a day. The rest carry
+- 100,000 fans at once is a design (§14). The largest measured load is 19,000 on one server, on a test machine.
+- **Live AI commentary covers a minority of balls.** A free quota cannot pay for 30,000 balls a day. The rest carry
   library lines (§9). When both models are out of quota, summaries are deterministic, Ask uses the router and
   moderation uses the rules only.
 - **Ask without the model** matches on keywords. Unusual wording gets a refusal even when the data has the answer.
@@ -491,7 +495,7 @@ messages/s and ≈ 60 MB per ball ≈ **190 Mbit/s of egress**. In order of what
   standby). No ball was lost. Avoid releasing while the link is being judged.
 - **Chat moderation without the model** is a word list and patterns (English, Hinglish, a few Hindi words): creative
   wording can pass, and other languages are not covered.
-- `GET /balls?since=0` returns every retained ball: a day is about 35,000 balls, roughly 20 MB before compression. It is
+- `GET /balls?since=0` returns every retained ball: a day is about 30,000 balls, roughly 17 MB before compression. It is
   read and sent 500 balls at a time, so the live match is not held up: on one CPU core other requests waited at most
   42 ms during a download (266 ms when it was sent in one piece). The live link keeps balls for 24 hours.
 - The client still refetches the scorecard per ball (§14.1).

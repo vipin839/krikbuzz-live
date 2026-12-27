@@ -10,11 +10,10 @@ export function WicketAlertsButton({ alerts }: { alerts: Alerts }) {
   const on = Boolean(alerts.until);
   const Icon = on ? BellRing : Bell;
   return (
-    <Button variant="ghost" size="sm" aria-pressed={on} aria-label="Wicket alerts" loading={alerts.pending} onClick={alerts.toggle}>
+    <Button variant="ghost" size="sm" className="max-sm:px-2.5" aria-pressed={on} aria-label="Wicket alerts" loading={alerts.pending} onClick={alerts.toggle}>
       {!alerts.pending && <Icon aria-hidden className={on ? 'size-4 text-accent' : 'size-4'} />}
       <span className="hidden sm:inline">Wicket alerts</span>
-      <span className="hidden min-[22.5rem]:inline sm:hidden">Alerts</span>
-      {on && <span className="text-accent">on</span>}
+      {on && <span className="hidden text-accent sm:inline">on</span>}
     </Button>
   );
 }

@@ -40,7 +40,7 @@ so a contract change breaks the build instead of silently breaking the UI.
 | GET | `/api/matches/:id/predictions/me` | bearer | – | `{ predictions: Prediction[], window: PredictionWindow \| null }` |
 | GET | `/api/matches/:id/leaderboard` | optional | – | `{ leaderboard: LeaderboardEntry[], me: LeaderboardEntry \| null }` |
 | POST | `/api/matches/:id/chat` | bearer | `{ text }` (1-280 chars) | 201 `{ message: ChatMessage }` |
-| GET | `/api/matches/:id/chat` | – | – | `{ messages: ChatMessage[] }` oldest first, last 50 |
+| GET | `/api/matches/:id/chat` | – | – | `{ messages: ChatMessage[] }` oldest first, last 50; `moment` is the game, over and score when it was sent (null for older messages) |
 | POST | `/api/matches/:id/ask` | optional | `{ question }` (2-300 chars) | `{ answer, source: "ai"\|"rules", intent, grounded: true, asOfSeq }` |
 | POST | `/api/matches/:id/simulate` | admin | `{ outcome?: "dot"\|"1"\|"2"\|"3"\|"4"\|"6"\|"wicket"\|"wide"\|"no_ball"\|"bye"\|"leg_bye", count?: 1..12 }` | 201 `{ balls: Ball[] }` |
 | GET | `/api/ai/status` | – | – | `{ provider, state: "disabled"\|"ok"\|"degraded"\|"unavailable", ... }` |
