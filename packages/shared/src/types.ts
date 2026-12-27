@@ -91,12 +91,24 @@ export interface CommentaryMessage {
   commentarySource: CommentarySource;
 }
 
+/** Where the match stood when a chat message was sent. */
+export interface MatchMoment {
+  cycle: number;
+  innings: number;
+  battingTeam: string;
+  overs: string;
+  runs: number;
+  wickets: number;
+}
+
 export interface ChatMessage {
   id: string;
   matchId: string;
   user: { id: string; name: string };
   text: string;
   createdAt: string;
+  /** null for messages sent before this was stored */
+  moment: MatchMoment | null;
 }
 
 export interface ChatEventMessage {

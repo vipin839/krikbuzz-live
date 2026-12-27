@@ -22,6 +22,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import type { MatchMoment } from '@krikbuzz/shared';
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -233,6 +234,8 @@ export const chatMessages = pgTable(
     text: text('text').notNull(),
     /** "ai" = passed rules + AI classifier, "rules" = AI unavailable so only deterministic rules ran */
     moderation: varchar('moderation', { length: 8 }).notNull(),
+    /** game, over and score when it was sent; null for older messages */
+    moment: jsonb('moment').$type<MatchMoment>(),
     ...timestamps,
   },
   (t) => [index('chat_match_created_idx').on(t.matchId, t.createdAt)],

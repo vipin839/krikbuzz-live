@@ -35,12 +35,12 @@ fixed answer built from the same facts is used."
   `apps/api/src/modules/ai/commentary-check.ts`.
 
 ### 3. What breaks first at 100,000 fans?
-**Say:** "Not the WebSockets. Each browser refetches the scorecard after every ball, so 100,000 fans every 2.5 seconds
-is about 40,000 requests a second on the API and database. I would put those figures in the ball message. Next is the
-single Node process, then everyone reconnecting at once after a deploy."
+**Say:** "Not the WebSockets. Each browser asks for the scorecard after every ball, so 100,000 fans every 3 seconds is about
+34,500 requests a second. One server answered 2,448 in my test. I would put those figures in the ball message. Next is the single
+Node process, then everyone reconnecting at once after a deploy."
 
-**Be honest:** I tested 50 clients on the live link (p95 211 ms). The 100,000 answer is reasoning, not a measurement.
-Details: ARCHITECTURE.md §14.
+**Be honest:** I tested 50 clients on the live link and 19,000 at once on a test machine: 1,007,000 deliveries, none lost,
+slowest 292 ms. 100,000 and a million are calculated. Details: ARCHITECTURE.md §14 and docs/reports/million-fan-test.md.
 
 ## Likely questions about the build
 

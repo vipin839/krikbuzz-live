@@ -5,7 +5,7 @@
  * This service adds the live AI lines AFTER the ball has reached the fans, as a `commentary` message that
  * replaces the library line. Nothing here is on the live path.
  *
- * The free quota cannot pay for a request per ball (about 34,000 balls a day), so a few balls travel in ONE
+ * The free quota cannot pay for a request per ball (about 30,000 balls a day), so a few balls travel in ONE
  * request, as often as the game's share of the daily quota allows (budget.ts) and only while someone is watching.
  *
  * Each line may only say what its own ball records (commentary-check.ts). Rejected, failed or stale balls keep

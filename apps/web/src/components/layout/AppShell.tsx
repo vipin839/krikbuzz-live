@@ -69,26 +69,27 @@ export function AppShell() {
             </ul>
           </nav>
           <div className="ml-auto flex min-w-0 items-center gap-2">
+            {user && (
+              <span className="flex max-w-48 min-w-0 items-center gap-1.5 text-sm text-ink-2" title={user.name}>
+                <span className="truncate">{user.name}</span>
+                {user.role === 'admin' && <span className="hidden shrink-0 rounded-full bg-subtle px-1.5 text-2xs font-semibold text-ink-2 sm:inline">admin</span>}
+              </span>
+            )}
             {onMatch && <ConnectionStatus matchId={matchId} />}
             {user ? (
-              <div className="flex min-w-0 items-center gap-1">
-                <span className="hidden max-w-48 min-w-0 items-center gap-1.5 text-sm text-ink-2 lg:flex" title={user.name}>
-                  <span className="truncate">{user.name}</span>
-                  {user.role === 'admin' && <span className="shrink-0 rounded-full bg-subtle px-1.5 text-2xs font-semibold text-ink-2">admin</span>}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    logout();
-                    setSignedOut(true);
-                    setTimeout(() => setSignedOut(false), 4000);
-                  }}
-                >
-                  <LogOut aria-hidden className="size-4" />
-                  Sign out
-                </Button>
-              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="max-sm:px-2.5"
+                onClick={() => {
+                  logout();
+                  setSignedOut(true);
+                  setTimeout(() => setSignedOut(false), 4000);
+                }}
+              >
+                <LogOut aria-hidden className="size-4" />
+                <span className="max-sm:sr-only">Sign out</span>
+              </Button>
             ) : (
               <Link to="/login" state={{ from: location.pathname }} className={buttonClass('primary', 'sm')}>
                 Sign in

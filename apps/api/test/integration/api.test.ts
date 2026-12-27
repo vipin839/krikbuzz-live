@@ -184,8 +184,9 @@ describe('M5 chat', () => {
     const res = await api().post('/api/matches/demo/chat').set(auth(t)).send({ text: '  What a shot!  ' });
     expect(res.status).toBe(201);
     expect(res.body.message).toMatchObject({ text: 'What a shot!', user: { name: 'Chatter' } });
+    expect(res.body.message.moment).toMatchObject({ cycle: expect.any(Number), innings: expect.any(Number), battingTeam: expect.any(String), overs: expect.stringMatching(/^\d+\.[0-5]$/) });
     const list = (await api().get('/api/matches/demo/chat')).body.messages;
-    expect(list.at(-1).text).toBe('What a shot!');
+    expect(list.at(-1)).toEqual(res.body.message);
   });
   it('requires auth', async () => {
     expect((await api().post('/api/matches/demo/chat').send({ text: 'hi' })).status).toBe(401);

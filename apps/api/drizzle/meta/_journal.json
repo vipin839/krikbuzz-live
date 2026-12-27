@@ -36,6 +36,13 @@
       "when": 1797922521366,
       "tag": "0004_remove_test_account",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798389114491,
+      "tag": "0005_chat_moment",
+      "breakpoints": true
     }
   ]
 }

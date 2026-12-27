@@ -2,7 +2,7 @@
 
 A real-time cricket match centre: live scoreboard, ball-by-ball feed with AI commentary, over-by-over
 predictions with a leaderboard, moderated fan chat and "Ask the match" — driven by an always-live simulated match
-(`demo`) that bowls a ball every 2.5 seconds, forever.
+(`demo`) that bowls a ball every 3 seconds, forever.
 
 > Built solo for India AI Open 2026, Round 2 (Full Stack Developer · Build).
 > **Live link:** https://krikbuzz-live.azurewebsites.net · Deployment guide: [docs/DEPLOYMENT_AZURE.md](docs/DEPLOYMENT_AZURE.md)
@@ -19,14 +19,14 @@ correct and alive under that load.
 
 | The brief asks for | How Krikbuzz Live does it |
 |---|---|
-| The score updates in under a second for everyone | One WebSocket hub sends every ball to every fan. Live check on 23 Dec, 3 runs with 50 clients: slowest ball 206 ms |
+| The score updates in under a second for everyone | One WebSocket hub sends every ball to every fan. Live checks with 50 clients on 23 and 26 Dec, all runs passed: slowest ball 689 ms |
 | A fan who loses network misses no ball | Every ball has a number (`seq`). The browser reconnects with the last one it saw and gets the rest from the database, in order, before live balls |
 | It feels alive | A line of commentary on every ball, predictions with a live leaderboard, chat, wicket alerts, innings summaries |
 | The AI never invents a number | The server computes the facts; the AI only words them; code checks every number and name before a fan sees the answer |
-| An always-live match | The simulator bowls match `demo` every 2.5 seconds (limit: 3), game after game, without anyone starting it |
+| An always-live match | The simulator bowls match `demo` every 3 seconds (set to 2.9 to leave room for a slow write; limit: 3), game after game, without anyone starting it |
 
 ## Try it in two minutes
-1. Open the [live link](https://krikbuzz-live.azurewebsites.net): no login needed to watch. A new ball comes every 2.5 seconds.
+1. Open the [live link](https://krikbuzz-live.azurewebsites.net): no login needed to watch. A new ball comes every 3 seconds.
 2. Turn the network off for 20 seconds and on again: the missed balls appear in order.
 3. Log in as the fan below. **Predict**: pick a range for the next over. **Chat**: send a message, then an insult (it is refused).
 4. **Ask**: "Who is the top scorer?", then "Who won the toss?" (refused: we do not store it). The microphone asks by voice.
@@ -48,10 +48,10 @@ Points are the brief's. "Live" was tried on the live link; the proof for each li
 | Requirement | Points | Status | What is built |
 |---|---:|---|---|
 | **M1** Auth and roles | 10 | ✅ live | bcrypt passwords, signed bearer tokens, roles `fan` and `admin` checked on the server; signup can only create a fan |
-| **M2** Live feed and data model | 12 | ✅ live | every delivery stored with an increasing `seq`; runs, wickets, overs (legal balls only), run rate, full scorecard |
-| **M3** Realtime and replay | 20 | ✅ live | fan-out measured at 206 ms worst for 50 clients; missed balls first, in order, no duplicates, then live |
+| **M2** Live feed and data model | 12 | ✅ live | every delivery stored with an increasing `seq`; runs, wickets, overs (legal balls only), run rate, full scorecard, over summary |
+| **M3** Realtime and replay | 20 | ✅ live | 50 clients on the live link: slowest ball 689 ms (limit 1 second); 19,000 on a test machine: 292 ms; missed balls first, in order, no duplicates, then live |
 | **M4** Predictions and leaderboard | 15 | ✅ live | buckets `0-5`, `6-10`, `11+`; locked at the over's first ball; one per fan per over; 10 / 3 / 0 points, scored once |
-| **M5** Fan chat | 10 | ✅ live | realtime; 5 messages per 10 s, then HTTP 429; rules plus AI moderation, abuse gets HTTP 422 and is not stored |
+| **M5** Fan chat | 10 | ✅ live | realtime; each message shows its time, game, over and score; 5 messages per 10 s, then HTTP 429; rules plus AI moderation, abuse gets HTTP 422 and is not stored |
 | **M6** AI commentary and Ask | 18 | ✅ live, within a free quota | every ball arrives with a line. A share of them is then replaced by a live AI line ("AI"); the others keep a line AI wrote in advance ("Auto"). Ask answers from stored data and refuses what it does not hold |
 | **M7** Product quality, engineering | 15 | ✅ | mobile first; loading, empty and error states; keyboard and screen-reader basics; contract, unit, race and load tests; CI |
 | **G1** Two instances with Redis | good to have | ✅ in tests, not on the live link | 50 clients on the second server; the first one stopped and the match went on. The live link runs one server |
@@ -59,6 +59,23 @@ Points are the brief's. "Live" was tried on the live link; the proof for each li
 | Push alerts for wickets | bonus, up to 30 in all | ✅ live | one alert per wicket, received on a real phone |
 | Offline scorecard (PWA) | bonus | ✅ live | installable; without a connection the last scorecard opens with the time it was saved |
 | Voice "Ask the match" | bonus | ✅ live, where the browser supports it | speak the question, hear the answer; same checks as a typed one |
+
+## A million fans: tested and calculated
+| | Fans at once | Ball deliveries | Lost | Slowest |
+|---|---:|---:|---:|---:|
+| **Measured**, one server on a test machine | 19,000 | 1,007,000 | 0 | 292 ms |
+| **Measured**, live link | 50 | 400 per run | 0 | 689 ms |
+| **Calculated**, not tested | 1,000,000 | 344,828 a second | – | about 100 servers for the live feed, and 141 more for scorecard requests until those are changed |
+
+How it was measured, the calculation and how to repeat it: [docs/reports/million-fan-test.md](docs/reports/million-fan-test.md).
+
+## Three hard questions
+- **How does a reconnecting fan get the missed balls?** Every ball has a number. The browser reconnects with the last one it
+  has, the server sends the later ones from the database in order, holds new balls back until that is done, then goes live.
+- **What stops the AI from inventing numbers?** Code reads the facts from the database and the AI only words them. Code then checks
+  every number and name in its answer; if one is not in the facts, a fixed answer from the same facts is shown.
+- **What breaks first at 100,000 fans?** The scorecard request every browser makes after a ball: about 34,500 a second, and one
+  server answered 2,448. Fix: send those figures with the ball. Then more servers ([ARCHITECTURE.md §14](ARCHITECTURE.md)).
 
 ## Stack
 TypeScript monorepo (pnpm): **Express 5 + native `ws` + PostgreSQL (Drizzle)** on the server, **React + Vite +
@@ -68,7 +85,7 @@ OpenAI-compatible adapter (any compatible provider works). Architecture and trad
 
 ```mermaid
 flowchart LR
-  SIM[Simulator<br/>a ball every 2.5 s] -->|one transaction| PG[(PostgreSQL<br/>balls, users, predictions, chat, outbox)]
+  SIM[Simulator<br/>a ball every 3 s] -->|one transaction| PG[(PostgreSQL<br/>balls, users, predictions, chat, outbox)]
   PG --> HUB[WebSocket hub]
   HUB -->|every ball| WEB[React app]
   WEB -->|REST: login, predict, chat, ask| API[Express API] --> PG
@@ -81,7 +98,7 @@ apps/api          Express API, WebSocket hub, simulator, outbox relay, AI servic
 apps/web          React client (mobile-first), live store, design system page (/design-system)
 packages/shared   Wire types + pure cricket/prediction maths shared by both
 infra/azure/      Azure templates, one-time setup script, budget alert script
-scripts/          50-client WebSocket load + reconnect test
+scripts/          50-client load + reconnect test, fan-scale test (local only)
 docs/             Integration contract, design, QA reports, deployment, decisions
 ```
 
@@ -109,7 +126,7 @@ The settings that matter; [.env.example](.env.example) lists all of them with co
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `DEMO_FAN_EMAIL`, `DEMO_FAN_PASSWORD` | no | accounts created at start |
 | `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` | no | any OpenAI-compatible provider; `none` runs without AI |
 | `REDIS_URL` | no | only for two or more servers |
-| `BALL_INTERVAL_MS`, `MATCH_OVERS` | no | 2500 ms and 20 overs |
+| `BALL_INTERVAL_MS`, `MATCH_OVERS` | no | 2900 ms and 20 overs |
 
 Production-like, API + WebSocket + built app on http://localhost:8080 (use one of the two):
 ```bash
@@ -170,8 +187,8 @@ and response shapes: [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md
 
 ## Known limitations
 Free-tier LLM quota (most balls keep an AI line written in advance, labelled "Auto"; live AI lines are rationed); the live
-link keeps balls for 24 hours and runs one server, so a release pauses the match for about 8 seconds; 100k-fan scale is a
-reasoned design, not a measurement; offline covers the score and scorecard only; iPhones show alerts only after Share → Add to
+link keeps balls for 24 hours and runs one server, so a release pauses the match for about 8 seconds; more than 19,000 fans at
+once is calculated, not measured; offline covers the score and scorecard only; iPhones show alerts only after Share → Add to
 Home Screen; voice needs a browser with speech recognition (Firefox has none: the button is hidden); English only; light theme only; not tested in Safari/Firefox or with a real
 screen reader.
 

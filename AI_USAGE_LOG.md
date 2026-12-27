@@ -123,3 +123,12 @@ by hand, and what was changed or rejected. Entries are added as work happens.
 - **Found while checking the fix in a browser:** at the start of a game the "At the crease" panel still said "Between innings"
   after the first ball. The first correction missed new games (the server prepares their empty scorecard early); a run over
   three matches showed it, and the second correction passed.
+
+### 27 Dec 2026 — Over summary, chat details, fan test
+- **Decided by me:** the Over summary tab and its layout, the live sign after the user's name, match details on chat messages, a
+  3-second gap between balls, and a large fan test with a report.
+- **Delegated:** building these, the test script and the report.
+- **The AI set 2.9 seconds, not 3:** the brief allows 3 at most, and a timer set to exactly 3 would sometimes be late.
+- **The AI got it wrong first:** its fan test counted no live balls, because it expected the message fields in a fixed order. A
+  trial with 300 fans showed it. The new tab also pushed the page sideways on 320-pixel phones; a browser check showed it.
+- **Not claimed:** a million fans at once. 19,000 were measured; the rest is a calculation and is labelled so.

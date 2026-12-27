@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-27T16:36:54.022Z",
+  "machine": "4 CPU cores, 16 GB memory",
+  "node": "v22.23.5",
+  "ballIntervalMs": 2900,
+  "idleMemoryMb": 230,
+  "rows": [
+    {
+      "fans": 1000,
+      "balls": 10,
+      "expected": 10000,
+      "delivered": 10000,
+      "wrongOrder": 0,
+      "lostConnections": 0,
+      "p50": 15,
+      "p95": 21,
+      "max": 25,
+      "cpuPercent": 3,
+      "cpuMsPerBall": 78,
+      "memoryMb": 116
+    },
+    {
+      "fans": 5000,
+      "balls": 10,
+      "expected": 50000,
+      "delivered": 50000,
+      "wrongOrder": 0,
+      "lostConnections": 0,
+      "p50": 36,
+      "p95": 60,
+      "max": 66,
+      "cpuPercent": 5,
+      "cpuMsPerBall": 154,
+      "memoryMb": 163
+    },
+    {
+      "fans": 10000,
+      "balls": 10,
+      "expected": 100000,
+      "delivered": 100000,
+      "wrongOrder": 0,
+      "lostConnections": 0,
+      "p50": 67,
+      "p95": 122,
+      "max": 156,
+      "cpuPercent": 10,
+      "cpuMsPerBall": 290,
+      "memoryMb": 182
+    },
+    {
+      "fans": 19000,
+      "balls": 53,
+      "expected": 1007000,
+      "delivered": 1007000,
+      "wrongOrder": 0,
+      "lostConnections": 0,
+      "p50": 113,
+      "p95": 202,
+      "max": 292,
+      "cpuPercent": 17,
+      "cpuMsPerBall": 493,
+      "memoryMb": 229
+    }
+  ],
+  "storm": {
+    "fans": 5000,
+    "caughtUp": 5000,
+    "slowestMs": 4616,
+    "wrongOrder": 0
+  },
+  "scorecardPerSecond": 2448,
+  "scorecardRefused": 0,
+  "passed": true
+}

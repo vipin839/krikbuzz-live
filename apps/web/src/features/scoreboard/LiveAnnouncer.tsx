@@ -4,7 +4,7 @@ import { ballLabel, ballOutcome } from '../../lib/cricket';
 
 /**
  * Screen-reader announcements for live play. Only what matters is announced — wickets, boundaries and
- * the end of each over — so a screen-reader user is not interrupted every 2.5 seconds.
+ * the end of each over — so a screen-reader user is not interrupted every 3 seconds.
  */
 export function LiveAnnouncer({ matchId }: { matchId: string }) {
   const { balls, freshSeq, status } = useLiveMatch(matchId);

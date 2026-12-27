@@ -7,6 +7,7 @@ import { WicketAlertsButton, WicketAlertsMessage } from '../features/alerts/Wick
 import { AskPanel } from '../features/ask/AskPanel';
 import { ChatPanel } from '../features/chat/ChatPanel';
 import { BallFeed } from '../features/commentary/BallFeed';
+import { OverSummary } from '../features/commentary/OverSummary';
 import { Leaderboard } from '../features/leaderboard/Leaderboard';
 import { MyPredictions, PredictionCard } from '../features/predictions/PredictionCard';
 import { ScorecardView } from '../features/scorecard/ScorecardView';
@@ -57,12 +58,13 @@ export function LiveView() {
                 {[
                   ['feed', 'Ball by ball'],
                   ['scorecard', 'Scorecard'],
+                  ['overs', 'Over summary'],
                 ].map(([v, label]) => (
                   <Tabs.Trigger
                     key={v}
                     value={v!}
                     className={cn(
-                      'relative h-12 px-2 text-sm font-medium whitespace-nowrap text-muted sm:px-3 transition-colors hover:text-ink',
+                      'relative h-12 px-2 text-sm font-medium whitespace-nowrap text-muted transition-colors hover:text-ink max-[374px]:px-1 max-[359px]:text-2xs sm:px-3',
                       'data-[state=active]:text-ink data-[state=active]:after:absolute data-[state=active]:after:inset-x-2 sm:data-[state=active]:after:inset-x-3 data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.5 data-[state=active]:after:rounded-full data-[state=active]:after:bg-accent',
                     )}
                   >
@@ -78,6 +80,9 @@ export function LiveView() {
             </Tabs.Content>
             <Tabs.Content value="scorecard" className="rounded-b-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
               <ScorecardView matchId={matchId} />
+            </Tabs.Content>
+            <Tabs.Content value="overs" className="rounded-b-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+              <OverSummary matchId={matchId} />
             </Tabs.Content>
           </Tabs.Root>
         </Card>
